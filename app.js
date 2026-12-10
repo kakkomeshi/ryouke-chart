@@ -1,8 +1,8 @@
 // スプレッドシート「ウェブに公開」のCSV URL
 // シートの内容を変えると、ここから自動で読み込まれる
 const QUESTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj_-kHbTmRYcnDk3fjZdM0qpC7jNzXHKw4NRujWf_4DSM5LKXa6VyQ3-ZQK52IgM29zi3A-cN-7/pub?gid=2056857271&single=true&output=csv";
-// キャプションシートのCSV URL（未設定の間は captions.json を使う）
-const CAPTION_CSV_URL = null;
+// キャプションシートのCSV URL
+const CAPTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj_-kHbTmRYcnDk3fjZdM0qpC7jNzXHKw4NRujWf_4DSM5LKXa6VyQ3-ZQK52IgM29zi3A-cN-7/pub?gid=1415169452&single=true&output=csv";
 
 // sessionStorage のキー（データ形式を変えたら version を上げる）
 const CACHE_VERSION = "v2";
@@ -108,22 +108,32 @@ function parseQuestionCsv(text, types) {
 }
 
 // キャプションシートのCSVを captions オブジェクトに変換する
-// 1行目: コード（またはカプ名）, caption, recommendStory, data, bgColor
+// 1行目: カップリング名, code, caption, recommendscene, bgColor, data
 function parseCaptionCsv(text, types) {
     const [header, ...rows] = parseCsv(text);
     const codeByName = Object.fromEntries(Object.entries(types).map(([code, name]) => [name, code]));
-    const keys = header.map(h => h.trim());
-    const captions = {};
+    const columnIndex = name => header.findIndex(h => h.trim().toLowerCase() === name.toLowerCase());
+    const col = {
+        name: columnIndex("カップリング名"),
+        code: columnIndex("code"),
+        caption: columnIndex("caption"),
+        recommendStory: columnIndex("recommendscene"),
+        bgColor: columnIndex("bgColor"),
+        data: columnIndex("data"),
+    };
+    const cell = (cells, index) => (index >= 0 ? (cells[index] || "").trim() : "");
 
+    const captions = {};
     rows.forEach(cells => {
-        const first = (cells[0] || "").trim();
-        const code = types[first] ? first : codeByName[first];
+        const codeCell = cell(cells, col.code);
+        const code = types[codeCell] ? codeCell : codeByName[cell(cells, col.name)];
         if (!code) return;
-        const caption = {};
-        keys.slice(1).forEach((key, i) => {
-            if (key) caption[key] = (cells[i + 1] || "").trim();
-        });
-        captions[code] = caption;
+        captions[code] = {
+            caption: cell(cells, col.caption),
+            recommendStory: cell(cells, col.recommendStory),
+            data: cell(cells, col.data),
+            bgColor: cell(cells, col.bgColor),
+        };
     });
 
     if (Object.keys(captions).length === 0) {
@@ -135,7 +145,6 @@ function parseCaptionCsv(text, types) {
 // まず loader を試し、失敗したらリポジトリ内のJSONを使う
 async function loadWithFallback(loader, localUrl, key) {
     try {
-        if (!loader) throw new Error("URL未設定");
         return await loader();
     } catch (error) {
         console.warn(`スプレッドシートの読み込みに失敗したためローカルデータを使用します (${key}):`, error);
@@ -206,7 +215,7 @@ const app = Vue.createApp({
                         async () => parseQuestionCsv(await fetchText(QUESTION_CSV_URL), types),
                         "question.json", "questions"),
                     cachedCaptions || loadWithFallback(
-                        CAPTION_CSV_URL && (async () => parseCaptionCsv(await fetchText(CAPTION_CSV_URL), types)),
+                        async () => parseCaptionCsv(await fetchText(CAPTION_CSV_URL), types),
                         "captions.json", "captions"),
                 ]);
 
