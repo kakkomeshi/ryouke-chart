@@ -142,6 +142,22 @@ function parseCaptionCsv(text, types) {
     return captions;
 }
 
+// キャプションシートの「code」「カップリング名」列からカプ一覧を作る
+function parseTypesFromCaptionCsv(text) {
+    const [header, ...rows] = parseCsv(text);
+    const codeIndex = header.findIndex(h => h.trim().toLowerCase() === "code");
+    const nameIndex = header.findIndex(h => h.trim() === "カップリング名");
+    if (codeIndex < 0 || nameIndex < 0) return {};
+
+    const types = {};
+    rows.forEach(cells => {
+        const code = (cells[codeIndex] || "").trim();
+        const name = (cells[nameIndex] || "").trim();
+        if (code && name) types[code] = name;
+    });
+    return types;
+}
+
 // まず loader を試し、失敗したらリポジトリ内のJSONを使う
 async function loadWithFallback(loader, localUrl, key) {
     try {
@@ -209,15 +225,9 @@ const app = Vue.createApp({
             const cachedTypes = readCache("typeData");
 
             try {
-                const types = cachedTypes || (await fetchJson("code.json")).types;
-                const [questions, captions] = await Promise.all([
-                    cachedQuestions || loadWithFallback(
-                        async () => parseQuestionCsv(await fetchText(QUESTION_CSV_URL), types),
-                        "question.json", "questions"),
-                    cachedCaptions || loadWithFallback(
-                        async () => parseCaptionCsv(await fetchText(CAPTION_CSV_URL), types),
-                        "captions.json", "captions"),
-                ]);
+                const [questions, captions, types] = cachedQuestions && cachedCaptions && cachedTypes
+                    ? [cachedQuestions, cachedCaptions, cachedTypes]
+                    : await this.fetchAllData();
 
                 writeCache("questionData", questions);
                 writeCache("captionData", captions);
@@ -236,6 +246,33 @@ const app = Vue.createApp({
                 console.error("データの読み込みに失敗しました:", error);
                 this.loadError = true;
             }
+        },
+        // スプレッドシート（失敗時はリポジトリ内のJSON）から全データを取得する
+        async fetchAllData() {
+            const baseTypes = (await fetchJson("code.json")).types;
+
+            // キャプションシートに code とカップリング名があれば、カプ一覧にも追加する
+            // （シートに行を足すだけで新しいカプを増やせるように）
+            let captionCsv = null;
+            try {
+                captionCsv = await fetchText(CAPTION_CSV_URL);
+            } catch (error) {
+                console.warn("キャプションシートの読み込みに失敗しました:", error);
+            }
+            const types = { ...baseTypes, ...(captionCsv ? parseTypesFromCaptionCsv(captionCsv) : {}) };
+
+            const [questions, captions] = await Promise.all([
+                loadWithFallback(
+                    async () => parseQuestionCsv(await fetchText(QUESTION_CSV_URL), types),
+                    "question.json", "questions"),
+                loadWithFallback(
+                    async () => {
+                        if (!captionCsv) throw new Error("キャプションシートを読み込めませんでした");
+                        return parseCaptionCsv(captionCsv, types);
+                    },
+                    "captions.json", "captions"),
+            ]);
+            return [questions, captions, types];
         },
         retryLoad() {
             CACHE_KEYS.forEach(key => {
@@ -259,7 +296,11 @@ const app = Vue.createApp({
             }
         },
         beginQuiz() {
-            this.remainingTypes = Object.keys(this.types);
+            // 質問シートに列があるカプだけを候補にする
+            const typesInQuestions = new Set(
+                this.questions.flatMap(question => question.options.flatMap(option => option.includedTypes))
+            );
+            this.remainingTypes = Object.keys(this.types).filter(type => typesInQuestions.has(type));
             this.questionHistory = [];
             this.nowQuestionIndex = 0;
             this.selectRandomQuestion();
