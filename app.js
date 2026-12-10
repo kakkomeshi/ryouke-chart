@@ -5,7 +5,9 @@ const QUESTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj
 const CAPTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj_-kHbTmRYcnDk3fjZdM0qpC7jNzXHKw4NRujWf_4DSM5LKXa6VyQ3-ZQK52IgM29zi3A-cN-7/pub?gid=1415169452&single=true&output=csv";
 
 // sessionStorage のキー（データ形式を変えたら version を上げる）
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
+// キャッシュの有効期間（ミリ秒）。シートを編集したら、この時間がたてば反映される
+const CACHE_TTL_MS = 5 * 60 * 1000;
 const CACHE_KEYS = ["questionData", "captionData", "typeData"];
 
 // 回答・戻る操作のあと、次の操作を受け付けるまでの時間（ミリ秒）
@@ -176,8 +178,11 @@ async function loadWithFallback(loader, localUrl, key) {
 // sessionStorage を安全に読み書きする
 function readCache(key) {
     try {
-        const value = sessionStorage.getItem(`${key}_${CACHE_VERSION}`);
-        return value ? JSON.parse(value) : null;
+        const raw = sessionStorage.getItem(`${key}_${CACHE_VERSION}`);
+        if (!raw) return null;
+        const { savedAt, value } = JSON.parse(raw);
+        if (!savedAt || Date.now() - savedAt > CACHE_TTL_MS) return null;
+        return value;
     } catch (error) {
         return null;
     }
@@ -185,7 +190,7 @@ function readCache(key) {
 
 function writeCache(key, value) {
     try {
-        sessionStorage.setItem(`${key}_${CACHE_VERSION}`, JSON.stringify(value));
+        sessionStorage.setItem(`${key}_${CACHE_VERSION}`, JSON.stringify({ savedAt: Date.now(), value }));
     } catch (error) {
         // キャッシュできなくても動作は続ける
     }
@@ -266,13 +271,17 @@ const app = Vue.createApp({
             const cachedTypes = readCache("typeData");
 
             try {
-                const [questions, captions, types] = cachedQuestions && cachedCaptions && cachedTypes
+                const hasCache = cachedQuestions && cachedCaptions && cachedTypes;
+                const [questions, captions, types] = hasCache
                     ? [cachedQuestions, cachedCaptions, cachedTypes]
                     : await this.fetchAllData();
 
-                writeCache("questionData", questions);
-                writeCache("captionData", captions);
-                writeCache("typeData", types);
+                // 取得し直したときだけ保存する（キャッシュの期限を延ばさないため）
+                if (!hasCache) {
+                    writeCache("questionData", questions);
+                    writeCache("captionData", captions);
+                    writeCache("typeData", types);
+                }
 
                 this.questions = questions;
                 this.captions = captions;
