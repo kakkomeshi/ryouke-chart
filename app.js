@@ -1,4 +1,12 @@
-const API_URL = "https://script.google.com/macros/s/AKfycbxUVBvlse7rJWYvLlp2w1UkDmGxuyydXPW3Sw_pr2lQgnAlbcDy6oK1udA36lpJViHw/exec";
+// スプレッドシート「ウェブに公開」のCSV URL
+// シートの内容を変えると、ここから自動で読み込まれる
+const QUESTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj_-kHbTmRYcnDk3fjZdM0qpC7jNzXHKw4NRujWf_4DSM5LKXa6VyQ3-ZQK52IgM29zi3A-cN-7/pub?gid=2056857271&single=true&output=csv";
+// キャプションシートのCSV URL（未設定の間は captions.json を使う）
+const CAPTION_CSV_URL = null;
+
+// sessionStorage のキー（データ形式を変えたら version を上げる）
+const CACHE_VERSION = "v2";
+const CACHE_KEYS = ["questionData", "captionData", "typeData"];
 
 // 絞り込みをしない「どちらともいえない」系の回答
 const NEUTRAL_ANSWERS = ["どちらともいえない"];
@@ -12,14 +20,125 @@ async function fetchJson(url) {
     return response.json();
 }
 
-// APIから取得し、失敗したらリポジトリ内のJSONを使う
-async function fetchWithFallback(apiUrl, localUrl, key) {
+// テキストを取得する（失敗したら例外）
+async function fetchText(url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+        throw new Error(`Network response was not ok: ${response.status} ${response.statusText}`);
+    }
+    return response.text();
+}
+
+// CSVを2次元配列にする（ダブルクォート・改行入りのセルにも対応）
+function parseCsv(text) {
+    const rows = [];
+    let row = [];
+    let cell = "";
+    let inQuotes = false;
+    text = text.replace(/^\uFEFF/, "");
+
+    for (let i = 0; i < text.length; i++) {
+        const char = text[i];
+        if (inQuotes) {
+            if (char === '"' && text[i + 1] === '"') {
+                cell += '"';
+                i++;
+            } else if (char === '"') {
+                inQuotes = false;
+            } else {
+                cell += char;
+            }
+        } else if (char === '"') {
+            inQuotes = true;
+        } else if (char === ",") {
+            row.push(cell);
+            cell = "";
+        } else if (char === "\n" || char === "\r") {
+            if (char === "\r" && text[i + 1] === "\n") i++;
+            row.push(cell);
+            rows.push(row);
+            row = [];
+            cell = "";
+        } else {
+            cell += char;
+        }
+    }
+    if (cell !== "" || row.length > 0) {
+        row.push(cell);
+        rows.push(row);
+    }
+    return rows;
+}
+
+// 質問シートのCSVを questions 配列に変換する
+// 1行目: 質問テキスト, 回答, カプ名...
+// 質問テキストがある行から新しい質問、空の行は直前の質問の選択肢。1 のカプがその回答に含まれる
+function parseQuestionCsv(text, types) {
+    const [header, ...rows] = parseCsv(text);
+    const codeByName = Object.fromEntries(Object.entries(types).map(([code, name]) => [name, code]));
+
+    const columnCodes = header.slice(2).map(name => {
+        const trimmed = name.trim();
+        const code = codeByName[trimmed] || (types[trimmed] ? trimmed : null);
+        if (trimmed && !code) {
+            console.warn(`質問シートの列「${trimmed}」が code.json にありません`);
+        }
+        return code;
+    });
+
+    const questions = [];
+    rows.forEach(cells => {
+        const questionText = (cells[0] || "").trim();
+        const answer = (cells[1] || "").trim();
+
+        if (questionText) {
+            questions.push({ question: questionText, options: [] });
+        }
+        if (!answer || questions.length === 0) return;
+
+        const includedTypes = columnCodes.filter((code, i) => code && (cells[i + 2] || "").trim() === "1");
+        questions[questions.length - 1].options.push({ answer, includedTypes });
+    });
+
+    const valid = questions.filter(question => question.options.length > 0);
+    if (valid.length === 0) {
+        throw new Error("質問シートから質問を読み取れませんでした");
+    }
+    return valid;
+}
+
+// キャプションシートのCSVを captions オブジェクトに変換する
+// 1行目: コード（またはカプ名）, caption, recommendStory, data, bgColor
+function parseCaptionCsv(text, types) {
+    const [header, ...rows] = parseCsv(text);
+    const codeByName = Object.fromEntries(Object.entries(types).map(([code, name]) => [name, code]));
+    const keys = header.map(h => h.trim());
+    const captions = {};
+
+    rows.forEach(cells => {
+        const first = (cells[0] || "").trim();
+        const code = types[first] ? first : codeByName[first];
+        if (!code) return;
+        const caption = {};
+        keys.slice(1).forEach((key, i) => {
+            if (key) caption[key] = (cells[i + 1] || "").trim();
+        });
+        captions[code] = caption;
+    });
+
+    if (Object.keys(captions).length === 0) {
+        throw new Error("キャプションシートからデータを読み取れませんでした");
+    }
+    return captions;
+}
+
+// まず loader を試し、失敗したらリポジトリ内のJSONを使う
+async function loadWithFallback(loader, localUrl, key) {
     try {
-        const data = await fetchJson(apiUrl);
-        if (data && data[key]) return data[key];
-        throw new Error(`API response has no "${key}"`);
+        if (!loader) throw new Error("URL未設定");
+        return await loader();
     } catch (error) {
-        console.warn(`API取得に失敗したためローカルデータを使用します (${key}):`, error);
+        console.warn(`スプレッドシートの読み込みに失敗したためローカルデータを使用します (${key}):`, error);
         const data = await fetchJson(localUrl);
         return data[key];
     }
@@ -28,7 +147,7 @@ async function fetchWithFallback(apiUrl, localUrl, key) {
 // sessionStorage を安全に読み書きする
 function readCache(key) {
     try {
-        const value = sessionStorage.getItem(key);
+        const value = sessionStorage.getItem(`${key}_${CACHE_VERSION}`);
         return value ? JSON.parse(value) : null;
     } catch (error) {
         return null;
@@ -37,7 +156,7 @@ function readCache(key) {
 
 function writeCache(key, value) {
     try {
-        sessionStorage.setItem(key, JSON.stringify(value));
+        sessionStorage.setItem(`${key}_${CACHE_VERSION}`, JSON.stringify(value));
     } catch (error) {
         // キャッシュできなくても動作は続ける
     }
@@ -81,10 +200,14 @@ const app = Vue.createApp({
             const cachedTypes = readCache("typeData");
 
             try {
-                const [questions, captions, types] = await Promise.all([
-                    cachedQuestions || fetchWithFallback(`${API_URL}?type=question`, "question.json", "questions"),
-                    cachedCaptions || fetchWithFallback(`${API_URL}?type=caption`, "captions.json", "captions"),
-                    cachedTypes || fetchJson("code.json").then(data => data.types),
+                const types = cachedTypes || (await fetchJson("code.json")).types;
+                const [questions, captions] = await Promise.all([
+                    cachedQuestions || loadWithFallback(
+                        async () => parseQuestionCsv(await fetchText(QUESTION_CSV_URL), types),
+                        "question.json", "questions"),
+                    cachedCaptions || loadWithFallback(
+                        CAPTION_CSV_URL && (async () => parseCaptionCsv(await fetchText(CAPTION_CSV_URL), types)),
+                        "captions.json", "captions"),
                 ]);
 
                 writeCache("questionData", questions);
@@ -106,8 +229,8 @@ const app = Vue.createApp({
             }
         },
         retryLoad() {
-            ["questionData", "captionData", "typeData"].forEach(key => {
-                try { sessionStorage.removeItem(key); } catch (e) { /* noop */ }
+            CACHE_KEYS.forEach(key => {
+                try { sessionStorage.removeItem(`${key}_${CACHE_VERSION}`); } catch (e) { /* noop */ }
             });
             this.loadData();
         },
