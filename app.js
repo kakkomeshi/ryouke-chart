@@ -242,6 +242,15 @@ const app = Vue.createApp({
                 recommendStory: caption.recommendStory,
             };
         },
+        // 結果画面に出す「これまでの回答」
+        answerHistory() {
+            return this.questionHistory
+                .filter(history => history.answered)
+                .map(history => ({
+                    question: this.questions[history.questIndex].question,
+                    answer: history.answered.answer,
+                }));
+        },
         resultCaption() {
             return (this.resultTypeCode && this.captions[this.resultTypeCode]) || {};
         },
@@ -383,6 +392,13 @@ const app = Vue.createApp({
         },
 
         // ---- 回答 ----
+        // 回答ボタン・回答履歴の色分け用クラス
+        answerClass(answer) {
+            if (answer === "はい") return "answer-yes";
+            if (answer === "いいえ") return "answer-no";
+            if (NEUTRAL_ANSWERS.includes(answer)) return "answer-neutral";
+            return "answer-other";
+        },
         // 連打防止：ロック中なら false を返す。ロックできたら true
         acquireTapLock() {
             if (this.tapLocked) return false;
