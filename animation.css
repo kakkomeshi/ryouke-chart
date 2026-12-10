@@ -15,12 +15,12 @@
   
   /* スライドアニメーション */
   .slide-in-left {
-    animation: slideInLeft 0.5s ease-in-out;
+    animation: slideInLeft 0.35s ease-out;
   }
   
   @keyframes slideInLeft {
     from {
-      transform: translateX(-100%);
+      transform: translateX(-40px);
       opacity: 0;
     }
   
@@ -31,12 +31,12 @@
   }
   
   .slide-in-right {
-    animation: slideInRight 0.5s ease-in-out;
+    animation: slideInRight 0.35s ease-out;
   }
   
   @keyframes slideInRight {
     from {
-      transform: translateX(100%);
+      transform: translateX(40px);
       opacity: 0;
     }
   
