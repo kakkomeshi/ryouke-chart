@@ -70,6 +70,13 @@ function parseCsv(text) {
     return rows;
 }
 
+// セルが「該当（1）」かどうか。1 / 1.0 / TRUE / ○ などを該当として扱う
+function isMarked(value) {
+    const text = String(value || "").trim().toUpperCase();
+    if (["TRUE", "○", "〇", "◯"].includes(text)) return true;
+    return text !== "" && Number(text) === 1;
+}
+
 // 質問シートのCSVを questions 配列に変換する
 // 1行目: 質問テキスト, 回答, カプ名...
 // 質問テキストがある行から新しい質問、空の行は直前の質問の選択肢。1 のカプがその回答に含まれる
@@ -96,7 +103,7 @@ function parseQuestionCsv(text, types) {
         }
         if (!answer || questions.length === 0) return;
 
-        const includedTypes = columnCodes.filter((code, i) => code && (cells[i + 2] || "").trim() === "1");
+        const includedTypes = columnCodes.filter((code, i) => code && isMarked(cells[i + 2]));
         questions[questions.length - 1].options.push({ answer, includedTypes });
     });
 
