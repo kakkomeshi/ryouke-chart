@@ -6,14 +6,68 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="favicon.png" type="image/png">
     <title>おすすめリョ受けカプ診断チャート</title>
+    <meta name="description" content="いくつかの質問に答えるだけで、あなたにぴったりのリョーマ受けカップリングを診断します。">
+    <!-- SNSでシェアしたときのカード -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="おすすめリョ受けカプ診断">
+    <meta property="og:title" content="おすすめリョ受けカプ診断">
+    <meta property="og:description" content="いくつかの質問に答えるだけで、あなたにぴったりのリョーマ受けカップリングを診断します。">
+    <meta property="og:url" content="https://kakkomeshi.github.io/ryouke-chart/">
+    <meta property="og:image" content="https://kakkomeshi.github.io/ryouke-chart/ogp.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:locale" content="ja_JP">
+    <meta name="twitter:card" content="summary_large_image">
     <script src="https://cdn.jsdelivr.net/npm/vue@3.5.47/dist/vue.global.prod.js"></script>
-    <link href="https://fonts.googleapis.com/css?family=M+PLUS+Rounded+1c" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="animation.css">
 </head>
 
 <body>
     <div id="app">
+        <!-- 全カプ一覧 -->
+        <div v-if="showTypeList" class="result-screen">
+            <div class="content-box">
+                <h2>全カプ一覧</h2>
+                <p class="list-lead">タップすると、おすすめポイントが見られます。</p>
+                <div class="type-grid">
+                    <button v-for="item in typeList" :key="item.code" class="type-card"
+                        :class="{ 'is-result': item.code === resultTypeCode }" @click="listDetailCode = item.code">
+                        <span v-if="item.code === resultTypeCode" class="type-badge">あなたの結果</span>
+                        <img v-if="!missingImages[item.code]" :src="'img/' + item.code + '.png'" :alt="item.name"
+                            loading="lazy" @error="missingImages[item.code] = true">
+                        <span v-else class="type-noimage">No Image</span>
+                        <span class="type-name" :style="{ backgroundColor: item.bgColor }">{{ item.name }}</span>
+                    </button>
+                </div>
+                <button class="button reset" @click="closeTypeList">{{ quizFinished ? '結果に戻る' : 'トップに戻る' }}</button>
+            </div>
+
+            <!-- カプの詳細 -->
+            <div v-if="listDetail" class="modal-backdrop" @click.self="listDetailCode = null">
+                <div class="modal content-box">
+                    <p class="resultCaplingText" :style="{ backgroundColor: listDetail.bgColor }">{{ listDetail.name }}</p>
+                    <p v-if="!missingImages[listDetail.code]">
+                        <img class="responsive-img" :src="'img/' + listDetail.code + '.png'" :alt="listDetail.name">
+                    </p>
+                    <div v-if="listDetail.caption" class="info-box">
+                        <p class="info-label">おすすめポイント</p>
+                        <p>{{ listDetail.caption }}</p>
+                    </div>
+                    <div v-if="listDetail.recommendStory" class="info-box">
+                        <p class="info-label">おすすめコンテンツ</p>
+                        <p class="multiline">{{ listDetail.recommendStory }}</p>
+                    </div>
+                    <p v-if="!listDetail.caption && !listDetail.recommendStory" class="list-lead">紹介文は準備中です。</p>
+                    <button class="button reset" @click="listDetailCode = null">閉じる</button>
+                </div>
+            </div>
+        </div>
+
+        <template v-else>
         <!-- 診断の説明画面 -->
         <div v-if="!quizStarted" class="intro-screen">
             <div class="content-box">
@@ -30,6 +84,7 @@
                     <p> ローディングが終わらない場合は、<br>ブラウザのキャッシュを消して再度読み込んでみてください。</p>
                 </div>
                 <button @click="startQuiz" class="start-button">診断スタート</button>
+                <button v-if="!isLoading" @click="openTypeList" class="button list-button">全カプ一覧を見る</button>
             </div>
         </div>
         <!-- ローディング画面 -->
@@ -46,7 +101,7 @@
         <!-- 質問画面 -->
         <div v-else-if="!isLoading && !quizFinished && quizStarted" class="question-screen">
             <div class="content-box">
-                <p>{{ currentQuestion.question }}</p>
+                <p class="question-text">{{ currentQuestion.question }}</p>
                 <div class="options">
                     <button v-for="option in currentQuestion.options" :key="option.answer"
                         class="button" @click="handleAnswer(option)"> {{ option.answer }}
@@ -71,20 +126,24 @@
                         @error="resultImageError = true">
                 </p>
                 <!-- キャプション -->
-                <p v-if="resultCaption.caption">おすすめポイント：{{ resultCaption.caption }}</p>
-
-                <p v-if="resultCaption.recommendStory" class="multiline">
-                    おすすめコンテンツ：{{ resultCaption.recommendStory }}
-                </p>
+                <div v-if="resultCaption.caption" class="info-box">
+                    <p class="info-label">おすすめポイント</p>
+                    <p>{{ resultCaption.caption }}</p>
+                </div>
+                <div v-if="resultCaption.recommendStory" class="info-box">
+                    <p class="info-label">おすすめコンテンツ</p>
+                    <p class="multiline">{{ resultCaption.recommendStory }}</p>
+                </div>
                 <!-- ツイッター共有ボタン -->
                 <button class="tweet-button" @click="shareOnTwitter">
                     診断結果をポストする
                 </button>
 
+                <button class="button list-button" @click="openTypeList">全カプ一覧を見る</button>
                 <button class="button reset" @click="resetQuiz">もう一度診断する</button>
             </div>
-            <!-- <p>候補カプ: {{ remainingTypes }}</p> -->
         </div>
+        </template>
     </div>
     <!-- フッター -->
     <footer class="footer">

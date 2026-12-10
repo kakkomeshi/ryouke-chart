@@ -1,234 +1,133 @@
-/* 全体のリセット */
-body,
+/* ===== 色・形の設定 ===== */
+:root {
+  --bg: #4a6ed9;
+  --card: #ffffff;
+  --text: #333333;
+  --heading: #2b3a67;
+  --muted: #777777;
+  --soft: #f0f3ff;
+  --primary: #4a6ed9;
+  --primary-hover: #3b5cc4;
+  --accent: #ff7a59;
+  --accent-hover: #f0653f;
+  --radius: 24px;
+}
+
+/* ===== 全体 ===== */
 html {
-  background-color: #4a6ed9;
-  font-family: "M PLUS Rounded 1c";
+  background-color: var(--bg);
+}
+
+body {
   margin: 0;
-  height: 100%Z;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  min-height: 100vh;
+  font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Meiryo", sans-serif;
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
 }
 
-/* コンテンツの中央揃え */
 #app {
-  align-items: center;
-  display: flex;
-  justify-content: center;
-  padding: 20px 0 20px 0;
-  /* background-color: rgb(255, 75, 75); */
+  padding: 24px 0 8px;
 }
 
-
-.content-box {
-  background-color: white;
-  /* 角丸 */
-  border-radius: 16px;
-  /* 影 */
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-  /* 固定幅 */
-  width: 500px;
-  /* width: 90%; */
-  /* スマホ対応 */
-  /* max-width: 90%; */
-  /* 内側の余白 */
-  padding: 20px;
-  /* テキスト中央揃え */
-  text-align: center;
-  /* パディング込みで幅を固定 */
-  box-sizing: border-box;
-  justify-content: center;
-  z-index: 1;
-}
-
-/* 診断の説明画面のスタイル */
-.intro-screen {
-  /* height: 100%; */
-  /* max-width: 90%; */
-  /* min-height: 100vh; */
-  /* background-color: rgb(191, 255, 0); */
-  display: flex;
-  justify-content: center;
-  /* align-items: center; */
-  /* flex-direction: column; */
-  /* text-align: center;  */
-  /* padding-top: 100px; */
-  padding-top: 10px;
-  /* padding: 10px 0 10px 0; */
-  margin-bottom: 60px;
-
-}
-
-
-/* 質問画面のスタイル */
-.question-screen {
-  padding-top: 10px;
-  display: flex;
-  justify-content: center;
-  /* padding-top: 100px; */
-  margin-bottom: 60px;
-}
-
-/* 結果画面のスタイル */
+.intro-screen,
+.question-screen,
 .result-screen {
-  padding-top: 10px;
-  display: flex;
-  justify-content: center;
-  margin-bottom: 60px;
+  margin: 0 auto 16px;
 }
 
-
-/* 診断スタートボタンのスタイル */
-.start-button {
-  background-color: #4CAF50;
-  color: white;
-  padding: 10px 20px;
-  border: none;
-  border-radius: 8px;
-  font-size: 16px;
-  cursor: pointer;
-  margin-top: 20px;
-}
-
-.start-button:hover {
-  background-color: #45a049;
-}
-
-/* 質問部分のスタイル */
-p {
-  font-size: 1.2em;
-  margin-bottom: 20px;
-}
-
-/* 回答ボタンのスタイル */
-button {
-  display: block;
-  width: 100%;
-  max-width: 200px;
-  margin: 10px auto;
-  padding: 10px 20px;
-  font-size: 1em;
-  color: white;
-  background-color: #007bff;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
-  transition: background-color 0.3s ease;
-}
-
-button:hover {
-  background-color: #0056b3;
-}
-
-button:disabled {
-  background-color: #cccccc;
-  cursor: not-allowed;
-}
-
-/* 結果部分のスタイル */
-.result {
-  font-size: 1.5em;
-  font-weight: bold;
-  margin: 20px 0;
-}
-
-/* リセットボタンのスタイル */
-button.reset {
-  background-color: #28a745;
-}
-
-button.reset:hover {
-  background-color: #218838;
-}
-
-
-.navigation {
-  margin-top: 20px;
-}
-
-button.back-button {
-  background-color: #ffc107;
-}
-
-button.back-button:hover {
-  background-color: #e0a800;
-}
-
-button.back-button:disabled {
-  background-color: #ccc;
-  cursor: not-allowed;
-}
-
-.navigation {
-  margin-top: 20px;
-}
-
-button.back-button {
-  background-color: #ffc107;
-}
-
-button.back-button:hover {
-  background-color: #e0a800;
-}
-
-button.back-button:disabled {
-  background-color: #ccc;
-  cursor: not-allowed;
-}
-
-.resultCaplingText {
-  color: #ffffff;
-  padding: 5px 10px;
-  border-radius: 8px;
-  font-size: 2rem;
-  display: inline-block;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
-}
-
-/* レスポンシブデザイン: スマホ用 */
-@media screen and (max-width: 600px) {
-  .content-box {
-    width: 80%;
-    min-width: 300px;
-  }
-
-  #app {
-    padding-top: 50px;
-    /* background-color: rgb(255, 159, 64); */
-  }
-
-  .button {
-    padding: 11px 16px;
-    /* ボタンサイズを調整 */
-  }
-
-  .start-button {
-    padding: 20px 20px;
-    /* スタートボタンも少し調整 */
-  }
-}
-
-/* ツイートボタンのスタイル */
-.tweet-button {
-  background-color: #1da1f2;
-  /* Twitterブルー */
-  color: white;
-  border: none;
-  padding: 10px 20px;
-  font-size: 1rem;
-  border-radius: 20px;
-  cursor: pointer;
+/* 白いカード */
+.content-box {
+  width: min(92vw, 520px);
+  margin: 0 auto;
+  padding: 28px 22px;
+  box-sizing: border-box;
+  background-color: var(--card);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
   text-align: center;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-  transition: background-color 0.2s ease, transform 0.2s ease;
 }
 
-.tweet-button:hover {
-  background-color: #0d8de1;
-  /* 少し濃いブルーに */
-  transform: scale(1.05);
-  /* 拡大 */
+/* ===== 文字 ===== */
+h2 {
+  margin: 0 0 16px;
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1.5;
+  color: var(--heading);
+}
+
+p {
+  margin: 0 0 14px;
+  font-size: 1rem;
+  line-height: 1.8;
+}
+
+/* 質問文 */
+.question-text {
+  margin: 8px 0 24px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--heading);
+}
+
+/* トップの注意事項 */
+.explanation {
+  margin: 16px 0 8px;
+  padding: 12px 14px;
+  text-align: left;
+  background-color: var(--soft);
+  border-radius: 12px;
+}
+
+.explanation p {
+  margin: 0 0 6px;
+  font-size: 0.78rem;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.explanation a {
+  color: var(--primary);
+}
+
+/* 結果の説明枠 */
+.info-box {
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  text-align: left;
+  background-color: var(--soft);
+  border-radius: 12px;
+}
+
+.info-box p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.info-box .info-label {
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+/* スプレッドシートのセル内改行をそのまま表示する */
+.multiline {
+  white-space: pre-line;
+}
+
+/* 結果のカプ名 */
+.resultCaplingText {
+  display: inline-block;
+  margin: 4px 0 8px;
+  padding: 6px 22px;
+  font-size: 2rem;
+  font-weight: 800;
+  color: #ffffff;
+  border-radius: 999px;
+  text-shadow: 0 0 3px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
 }
 
 .responsive-img {
@@ -238,50 +137,114 @@ button.back-button:disabled {
   object-fit: contain;
 }
 
-/* フッター */
-.footer {
+/* ===== ボタン ===== */
+button {
+  display: block;
   width: 100%;
+  max-width: 300px;
+  margin: 12px auto;
+  padding: 14px 20px;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: var(--primary);
+  border: none;
+  border-radius: 999px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  transition: background-color 0.2s ease, transform 0.1s ease;
+}
+
+button:hover {
+  background-color: var(--primary-hover);
+}
+
+button:active {
+  transform: translateY(2px);
+}
+
+button:disabled {
+  background-color: #cccccc;
+  cursor: not-allowed;
+}
+
+/* 診断スタート */
+.start-button {
+  font-size: 1.1rem;
+  background-color: var(--accent);
+}
+
+.start-button:hover {
+  background-color: var(--accent-hover);
+}
+
+/* 一つ前に戻る */
+button.back-button,
+button.back-button:hover,
+button.back-button:disabled {
+  background-color: transparent;
+  box-shadow: none;
+  font-weight: 400;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+button.back-button:disabled {
+  color: #cccccc;
+}
+
+/* ポスト */
+.tweet-button {
+  background-color: #000000;
+}
+
+.tweet-button:hover {
+  background-color: #333333;
+}
+
+/* もう一度診断する・閉じるなど */
+button.reset {
+  color: var(--primary);
+  background-color: #ffffff;
+  border: 2px solid var(--primary);
+}
+
+button.reset:hover {
+  background-color: var(--soft);
+}
+
+/* 全カプ一覧 */
+button.list-button {
+  color: var(--heading);
+  background-color: var(--soft);
+  box-shadow: none;
+}
+
+button.list-button:hover {
+  background-color: #e2e8ff;
+}
+
+/* ===== フッター ===== */
+.footer {
+  padding: 8px 0 20px;
   text-align: center;
-  color: white;
-  bottom: 0;
-  font-size: 10px;
-  position: fixed;
+  color: #ffffff;
 }
 
-/* 注意事項 */
-.explanation {
-  font-size: 9px;
+.footer p {
+  margin: 0;
+  font-size: 0.7rem;
 }
 
-
-/* ローディング画面 */
-.animoSpinner {
-  border: 4px solid #E5EDFF;
-  border-left-color: #f39c12;
-  border-radius: 50%;
-  width: 50px;
-  height: 50px;
-  animation: spinner1 1.2s linear infinite
-}
-
-@keyframes spinner1 {
-  0% {
-    transform: rotate(0)
-  }
-
-  100% {
-    transform: rotate(360deg)
-  }
-}
-
-
+/* ===== ローディング ===== */
 .donutSpinner {
   display: inline-block;
-  border: 4px solid #E5EDFF;
-  border-left-color: #5850EB;
-  border-radius: 50%;
   width: 50px;
   height: 50px;
+  border: 4px solid #e5edff;
+  border-left-color: var(--primary);
+  border-radius: 50%;
   animation: donut-spin 1.2s linear infinite;
 }
 
@@ -290,7 +253,94 @@ button.back-button:disabled {
     transform: rotate(1turn);
   }
 }
-/* スプレッドシートのセル内改行をそのまま表示する */
-.multiline {
-  white-space: pre-line;
+
+/* ===== 全カプ一覧 ===== */
+.list-lead {
+  font-size: 0.9em;
+  color: var(--muted);
+}
+
+.type-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+button.type-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  max-width: none;
+  margin: 0;
+  padding: 8px 4px;
+  color: var(--text);
+  background-color: #f5f7ff;
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+button.type-card:hover {
+  background-color: #e6ebff;
+}
+
+button.type-card.is-result {
+  outline: 3px solid #ffc107;
+}
+
+.type-card img {
+  width: 100%;
+  height: 64px;
+  object-fit: contain;
+}
+
+.type-noimage {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  font-size: 0.8em;
+  color: #aaaaaa;
+}
+
+.type-name {
+  margin-top: 6px;
+  padding: 2px 8px;
+  font-size: 0.75em;
+  white-space: nowrap;
+  color: #ffffff;
+  border-radius: 999px;
+  /* 黄色など明るい背景色でも読めるように */
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
+}
+
+.type-badge {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  font-size: 0.65em;
+  white-space: nowrap;
+  color: #333333;
+  background-color: #ffc107;
+  border-radius: 8px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  background-color: rgba(0, 0, 0, 0.5);
+}
+
+.modal {
+  max-height: 90vh;
+  overflow-y: auto;
 }
