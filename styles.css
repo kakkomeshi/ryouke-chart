@@ -290,3 +290,7 @@ button.back-button:disabled {
     transform: rotate(1turn);
   }
 }
+/* スプレッドシートのセル内改行をそのまま表示する */
+.multiline {
+  white-space: pre-line;
+}

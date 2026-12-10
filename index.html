@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ja">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" href="favicon.png" type="image/png">
     <title>おすすめリョ受けカプ診断チャート</title>
-    <script src="https://cdn.jsdelivr.net/npm/vue@3"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.5.47/dist/vue.global.prod.js"></script>
     <link href="https://fonts.googleapis.com/css?family=M+PLUS+Rounded+1c" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="animation.css">
@@ -34,17 +34,21 @@
         </div>
         <!-- ローディング画面 -->
         <div v-if="isLoading && quizStarted" class="intro-screen">
-            <div class="content-box">
+            <div v-if="loadError" class="content-box">
+                <p>データの読み込みに失敗しました。<br>通信環境を確認して、もう一度お試しください。</p>
+                <button @click="retryLoad" class="button">再読み込み</button>
+            </div>
+            <div v-else class="content-box">
                 <p>読み込み中...</p>
                 <div class="donutSpinner"></div>
             </div>
         </div>
         <!-- 質問画面 -->
-        <div v-else-if="!isLoading &&!quizFinished && quizStarted" class="question-screen">
+        <div v-else-if="!isLoading && !quizFinished && quizStarted" class="question-screen">
             <div class="content-box">
-                <p>{{ questions[currentQuestionIndex].question }}</p>
+                <p>{{ currentQuestion.question }}</p>
                 <div class="options">
-                    <button v-for="option in questions[currentQuestionIndex].options" :key="option.answer"
+                    <button v-for="option in currentQuestion.options" :key="option.answer"
                         class="button" @click="handleAnswer(option)"> {{ option.answer }}
                     </button>
                 </div>
@@ -61,14 +65,16 @@
         <div v-if="quizFinished" class="result-screen">
             <div class="content-box">
                 <h2>あなたへのおすすめリョ受けカプは・・・</h2>
-                <p :style="{ backgroundColor: captions[resultTypeCode].bgColor }" class="resultCaplingText">{{ result }}
+                <p :style="{ backgroundColor: resultCaption.bgColor || '#888888' }" class="resultCaplingText">{{ result }}</p>
+                <p v-if="resultTypeCode && !resultImageError">
+                    <img class="responsive-img" :src="'img/' + resultTypeCode + '.png'" width="300" :alt="result"
+                        @error="resultImageError = true">
                 </p>
-                <p><img class="responsive-img" :src="'img/' + resultTypeCode + '.png'" width="300px" :alt="result"></p>
                 <!-- キャプション -->
-                <p v-if="captions[resultTypeCode]?.caption">おすすめポイント：{{captions[resultTypeCode]?.caption}}</p>
+                <p v-if="resultCaption.caption">おすすめポイント：{{ resultCaption.caption }}</p>
 
-                <p v-if="captions[resultTypeCode]?.recommendStory">
-                    おすすめコンテンツ：{{captions[resultTypeCode]?.recommendStory}}
+                <p v-if="resultCaption.recommendStory" class="multiline">
+                    おすすめコンテンツ：{{ resultCaption.recommendStory }}
                 </p>
                 <!-- ツイッター共有ボタン -->
                 <button class="tweet-button" @click="shareOnTwitter">
