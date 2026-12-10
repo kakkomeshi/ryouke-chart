@@ -294,3 +294,106 @@ button.back-button:disabled {
 .multiline {
   white-space: pre-line;
 }
+
+/* 全カプ一覧 */
+.list-lead {
+  font-size: 0.9em;
+  color: #666;
+}
+
+button.list-button {
+  background-color: #6c63ff;
+}
+
+button.list-button:hover {
+  background-color: #5148e0;
+}
+
+.type-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+button.type-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  max-width: none;
+  margin: 0;
+  padding: 8px 4px;
+  background-color: #f5f7ff;
+  color: #333;
+  border-radius: 12px;
+}
+
+button.type-card:hover {
+  background-color: #e6ebff;
+}
+
+button.type-card.is-result {
+  outline: 3px solid #ffc107;
+}
+
+.type-card img {
+  width: 100%;
+  height: 64px;
+  object-fit: contain;
+}
+
+.type-noimage {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  color: #aaa;
+  font-size: 0.8em;
+}
+
+.type-name {
+  margin-top: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 0.75em;
+  white-space: nowrap;
+  /* 黄色など明るい背景色でも読めるように */
+  text-shadow: 0 0 2px rgba(0, 0, 0, 0.45);
+}
+
+.type-badge {
+  position: absolute;
+  top: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  background-color: #ffc107;
+  color: #333;
+  font-size: 0.65em;
+  padding: 1px 6px;
+  border-radius: 8px;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 10;
+  padding: 20px;
+  box-sizing: border-box;
+}
+
+.modal {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.detail-text {
+  font-size: 1em;
+  text-align: left;
+}

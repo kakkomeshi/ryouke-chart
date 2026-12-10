@@ -204,11 +204,38 @@ const app = Vue.createApp({
             resultImageError: false, // 結果画像が読み込めなかった
             questionHistory: [], // 出題履歴 { questIndex, answered, excludedTypes }
             nowQuestionIndex: 0, // 何問目か（0始まり）
+            showTypeList: false, // 全カプ一覧を表示中
+            listDetailCode: null, // 一覧で詳細を開いているカプ
+            missingImages: {}, // 画像が読めなかったカプ
         };
     },
     computed: {
         currentQuestion() {
             return this.questions[this.currentQuestionIndex] || { question: "", options: [] };
+        },
+        // 全カプ一覧（質問シートに列があるカプ）
+        typeList() {
+            const typesInQuestions = new Set(
+                this.questions.flatMap(question => question.options.flatMap(option => option.includedTypes))
+            );
+            return Object.keys(this.types)
+                .filter(code => typesInQuestions.has(code))
+                .map(code => ({
+                    code,
+                    name: this.types[code],
+                    bgColor: (this.captions[code] && this.captions[code].bgColor) || "#888888",
+                }));
+        },
+        listDetail() {
+            if (!this.listDetailCode) return null;
+            const caption = this.captions[this.listDetailCode] || {};
+            return {
+                code: this.listDetailCode,
+                name: this.types[this.listDetailCode],
+                bgColor: caption.bgColor || "#888888",
+                caption: caption.caption,
+                recommendStory: caption.recommendStory,
+            };
         },
         resultCaption() {
             return (this.resultTypeCode && this.captions[this.resultTypeCode]) || {};
@@ -418,10 +445,22 @@ const app = Vue.createApp({
             this.nowQuestionIndex = 0;
         },
 
+        // ---- 全カプ一覧 ----
+        openTypeList() {
+            this.showTypeList = true;
+            this.listDetailCode = null;
+            window.scrollTo(0, 0);
+        },
+        closeTypeList() {
+            this.showTypeList = false;
+            this.listDetailCode = null;
+            window.scrollTo(0, 0);
+        },
+
         shareOnTwitter() {
             const baseUrl = "https://twitter.com/intent/tweet";
             const text = `【リョ受けカプ診断】あなたへのおすすめリョ受けカプは:『${this.result}』 #リョ受けカプ診断`;
-            const url = encodeURIComponent(window.location.href);
+            const url = encodeURIComponent(window.location.origin + window.location.pathname);
             const tweetUrl = `${baseUrl}?text=${encodeURIComponent(text)}&url=${url}`;
             window.open(tweetUrl, "_blank");
         },
