@@ -23,8 +23,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261210c">
-    <link rel="stylesheet" href="animation.css?v=20261210c">
+    <link rel="stylesheet" href="styles.css?v=20261210e">
+    <link rel="stylesheet" href="animation.css?v=20261210e">
 </head>
 
 <body>
@@ -104,8 +104,8 @@
             <div class="content-box">
                 <p class="question-text">{{ currentQuestion.question }}</p>
                 <div class="options">
-                    <button v-for="option in currentQuestion.options" :key="option.answer"
-                        class="button" @click="handleAnswer(option)"> {{ option.answer }}
+                    <button v-for="option in currentQuestion.options" :key="currentQuestionIndex + '-' + option.answer"
+                        class="button" :class="answerClass(option.answer)" @click="handleAnswer(option)"> {{ option.answer }}
                     </button>
                 </div>
                 <div class="navigation">
@@ -136,6 +136,16 @@
                     <p class="info-label">おすすめコンテンツ</p>
                     <p class="multiline">{{ resultCaption.recommendStory }}</p>
                 </div>
+                <!-- これまでの回答 -->
+                <details v-if="answerHistory.length" class="answer-history">
+                    <summary>あなたの回答（{{ answerHistory.length }}問）</summary>
+                    <ol>
+                        <li v-for="(item, i) in answerHistory" :key="i">
+                            <span class="history-question">{{ item.question }}</span>
+                            <span class="history-answer" :class="answerClass(item.answer)">{{ item.answer }}</span>
+                        </li>
+                    </ol>
+                </details>
                 <!-- ツイッター共有ボタン -->
                 <button class="tweet-button" @click="shareOnTwitter">
                     診断結果をポストする
@@ -151,7 +161,7 @@
     <footer class="footer">
         <p>© 2024 おすすめリョ受けカプ診断</p>
     </footer>
-    <script src="app.js?v=20261210c"></script>
+    <script src="app.js?v=20261210e"></script>
 
 </body>
 

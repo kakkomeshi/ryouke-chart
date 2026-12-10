@@ -16,6 +16,9 @@
 /* ===== 全体 ===== */
 html {
   background-color: var(--bg);
+  /* 連打したときのダブルタップ拡大を防ぐ（ピンチでの拡大はできるまま） */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
   /* 画面切り替えのアニメーション中に横にはみ出して、スマホで画面が縮小表示されるのを防ぐ */
   overflow-x: hidden;
 }
@@ -145,6 +148,11 @@ p {
 
 /* ===== ボタン ===== */
 button {
+  /* タップ時の青いハイライトや、長押しでの文字選択を出さない */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
   display: block;
   width: 100%;
   max-width: 300px;
@@ -162,8 +170,10 @@ button {
   transition: background-color 0.2s ease, transform 0.1s ease;
 }
 
-button:hover {
-  background-color: var(--primary-hover);
+@media (hover: hover) {
+  button:hover {
+    background-color: var(--primary-hover);
+  }
 }
 
 button:active {
@@ -181,8 +191,10 @@ button:disabled {
   background-color: var(--accent);
 }
 
-.start-button:hover {
-  background-color: var(--accent-hover);
+@media (hover: hover) {
+  .start-button:hover {
+    background-color: var(--accent-hover);
+  }
 }
 
 /* 一つ前に戻る */
@@ -218,8 +230,10 @@ button.top-button:hover {
   background-color: #000000;
 }
 
-.tweet-button:hover {
-  background-color: #333333;
+@media (hover: hover) {
+  .tweet-button:hover {
+    background-color: #333333;
+  }
 }
 
 /* もう一度診断する・閉じるなど */
@@ -229,8 +243,10 @@ button.reset {
   border: 2px solid var(--primary);
 }
 
-button.reset:hover {
-  background-color: var(--soft);
+@media (hover: hover) {
+  button.reset:hover {
+    background-color: var(--soft);
+  }
 }
 
 /* 全カプ一覧 */
@@ -240,8 +256,10 @@ button.list-button {
   box-shadow: none;
 }
 
-button.list-button:hover {
-  background-color: #e2e8ff;
+@media (hover: hover) {
+  button.list-button:hover {
+    background-color: #e2e8ff;
+  }
 }
 
 /* ===== フッター ===== */
@@ -301,8 +319,10 @@ button.type-card {
   box-shadow: none;
 }
 
-button.type-card:hover {
-  background-color: #e6ebff;
+@media (hover: hover) {
+  button.type-card:hover {
+    background-color: #e6ebff;
+  }
 }
 
 button.type-card.is-result {
@@ -362,4 +382,99 @@ button.type-card.is-result {
 .modal {
   max-height: 90vh;
   overflow-y: auto;
+}
+
+/* 一覧の詳細を開いている間は、後ろの画面をスクロールさせない */
+body.modal-open {
+  overflow: hidden;
+}
+
+/* ===== 回答の色分け ===== */
+:root {
+  --yes: #2fa86b;
+  --yes-hover: #26905b;
+  --no: #e5534b;
+  --no-hover: #cc4039;
+  --neutral: #8e97ab;
+  --neutral-hover: #788197;
+}
+
+button.answer-yes {
+  background-color: var(--yes);
+}
+
+button.answer-no {
+  background-color: var(--no);
+}
+
+button.answer-neutral {
+  background-color: var(--neutral);
+}
+
+@media (hover: hover) {
+  button.answer-yes:hover {
+    background-color: var(--yes-hover);
+  }
+
+  button.answer-no:hover {
+    background-color: var(--no-hover);
+  }
+
+  button.answer-neutral:hover {
+    background-color: var(--neutral-hover);
+  }
+}
+
+/* ===== 結果画面の「あなたの回答」 ===== */
+.answer-history {
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  text-align: left;
+  background-color: var(--soft);
+  border-radius: 12px;
+}
+
+.answer-history summary {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.answer-history ol {
+  margin: 10px 0 0;
+  padding-left: 1.4em;
+}
+
+.answer-history li {
+  margin-bottom: 10px;
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.history-question {
+  display: block;
+}
+
+.history-answer {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0 10px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #ffffff;
+  background-color: var(--primary);
+  border-radius: 999px;
+}
+
+.history-answer.answer-yes {
+  background-color: var(--yes);
+}
+
+.history-answer.answer-no {
+  background-color: var(--no);
+}
+
+.history-answer.answer-neutral {
+  background-color: var(--neutral);
 }
