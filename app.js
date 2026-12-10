@@ -282,12 +282,18 @@ const app = Vue.createApp({
         selectNextQuestion() {
             const askedIndexes = new Set(this.questionHistory.map(history => history.questIndex));
 
-            // まだ出題しておらず、どの選択肢を選んでも候補が0にならない質問だけを候補にする
+            // 出題できる質問の条件
+            // - まだ出題していない
+            // - どの選択肢を選んでも候補が0にならない
+            // - どれかの選択肢で候補が1つ以上減る（全く絞り込めない質問は出さない）
             const validQuestions = this.questions.filter((question, index) => {
                 if (askedIndexes.has(index)) return false;
-                return question.options.every(option =>
-                    this.remainingTypes.some(type => option.includedTypes.includes(type))
+                const remainingCounts = question.options.map(option =>
+                    this.remainingTypes.filter(type => option.includedTypes.includes(type)).length
                 );
+                const neverEmpty = remainingCounts.every(count => count > 0);
+                const narrows = remainingCounts.some(count => count < this.remainingTypes.length);
+                return neverEmpty && narrows;
             });
 
             if (validQuestions.length === 0) {
@@ -295,33 +301,11 @@ const app = Vue.createApp({
                 return;
             }
 
-            const scored = validQuestions.map(question => ({
-                question,
-                score: this.calculateQuestionScore(question),
-            }));
-            const maxScore = Math.max(...scored.map(q => q.score));
-            const bestQuestions = scored.filter(q => q.score === maxScore);
-            const selected = bestQuestions[Math.floor(Math.random() * bestQuestions.length)].question;
+            // 毎回違う流れになるよう、出題できる質問からランダムに選ぶ
+            const selected = validQuestions[Math.floor(Math.random() * validQuestions.length)];
 
             this.pushQuestion(this.questions.indexOf(selected));
             this.nowQuestionIndex++;
-        },
-        // 質問の選択の重みを計算
-        calculateQuestionScore(question) {
-            let coverage = 0;
-            let eliminationRisk = 0;
-
-            question.options.forEach(option => {
-                const included = option.includedTypes.filter(type => this.remainingTypes.includes(type));
-                // カバー率: この選択肢でカバーされる remainingTypes の数
-                coverage += included.length;
-                // 排除リスク: この選択肢で remainingTypes がゼロになる
-                if (included.length === 0) {
-                    eliminationRisk += 1;
-                }
-            });
-            // カバー率が高く、排除リスクが低い質問ほどスコアが高い
-            return coverage - eliminationRisk * 5;
         },
 
         // ---- 回答 ----
