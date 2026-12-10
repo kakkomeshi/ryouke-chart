@@ -8,6 +8,10 @@ const CAPTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj_
 const CACHE_VERSION = "v2";
 const CACHE_KEYS = ["questionData", "captionData", "typeData"];
 
+// 回答・戻る操作のあと、次の操作を受け付けるまでの時間（ミリ秒）
+// 連打で質問が飛ばされたり、意図しない回答になるのを防ぐ
+const TAP_LOCK_MS = 400;
+
 // 絞り込みをしない「どちらともいえない」系の回答
 const NEUTRAL_ANSWERS = ["どちらともいえない"];
 
@@ -207,6 +211,7 @@ const app = Vue.createApp({
             showTypeList: false, // 全カプ一覧を表示中
             listDetailCode: null, // 一覧で詳細を開いているカプ
             missingImages: {}, // 画像が読めなかったカプ
+            tapLocked: false, // 連打防止中
         };
     },
     computed: {
@@ -336,6 +341,7 @@ const app = Vue.createApp({
         // ---- 出題 ----
         pushQuestion(index) {
             this.currentQuestionIndex = index;
+            window.scrollTo(0, 0);
             this.questionHistory.push({
                 questIndex: index,
                 answered: null,
@@ -377,7 +383,15 @@ const app = Vue.createApp({
         },
 
         // ---- 回答 ----
+        // 連打防止：ロック中なら false を返す。ロックできたら true
+        acquireTapLock() {
+            if (this.tapLocked) return false;
+            this.tapLocked = true;
+            setTimeout(() => { this.tapLocked = false; }, TAP_LOCK_MS);
+            return true;
+        },
         handleAnswer(selectedOption) {
+            if (!this.acquireTapLock()) return;
             const history = this.questionHistory[this.nowQuestionIndex];
             const isNeutral = NEUTRAL_ANSWERS.includes(selectedOption.answer);
 
@@ -401,6 +415,7 @@ const app = Vue.createApp({
         },
         goBack() {
             if (this.nowQuestionIndex === 0) return;
+            if (!this.acquireTapLock()) return;
 
             // 今の質問を履歴から消し、一つ前の質問に戻る
             this.questionHistory.pop();
@@ -432,6 +447,7 @@ const app = Vue.createApp({
             }
             this.resultImageError = false;
             this.quizFinished = true;
+            window.scrollTo(0, 0);
         },
         // 診断の途中でトップ画面に戻る
         backToTop() {
@@ -470,6 +486,12 @@ const app = Vue.createApp({
             const url = encodeURIComponent(window.location.origin + window.location.pathname);
             const tweetUrl = `${baseUrl}?text=${encodeURIComponent(text)}&url=${url}`;
             window.open(tweetUrl, "_blank");
+        },
+    },
+    watch: {
+        // 一覧の詳細を開いている間は後ろの画面をスクロールさせない
+        listDetailCode(code) {
+            document.body.classList.toggle("modal-open", !!code);
         },
     },
     mounted() {

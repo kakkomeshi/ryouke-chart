@@ -23,8 +23,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261210c">
-    <link rel="stylesheet" href="animation.css?v=20261210c">
+    <link rel="stylesheet" href="styles.css?v=20261210d">
+    <link rel="stylesheet" href="animation.css?v=20261210d">
 </head>
 
 <body>
@@ -104,7 +104,7 @@
             <div class="content-box">
                 <p class="question-text">{{ currentQuestion.question }}</p>
                 <div class="options">
-                    <button v-for="option in currentQuestion.options" :key="option.answer"
+                    <button v-for="option in currentQuestion.options" :key="currentQuestionIndex + '-' + option.answer"
                         class="button" @click="handleAnswer(option)"> {{ option.answer }}
                     </button>
                 </div>
@@ -151,7 +151,7 @@
     <footer class="footer">
         <p>© 2024 おすすめリョ受けカプ診断</p>
     </footer>
-    <script src="app.js?v=20261210c"></script>
+    <script src="app.js?v=20261210d"></script>
 
 </body>
 
