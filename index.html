@@ -19,7 +19,9 @@
     <meta property="og:locale" content="ja_JP">
     <meta name="twitter:card" content="summary_large_image">
     <script src="https://cdn.jsdelivr.net/npm/vue@3.5.47/dist/vue.global.prod.js"></script>
-    <link href="https://fonts.googleapis.com/css?family=M+PLUS+Rounded+1c" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="animation.css">
 </head>
@@ -51,10 +53,16 @@
                     <p v-if="!missingImages[listDetail.code]">
                         <img class="responsive-img" :src="'img/' + listDetail.code + '.png'" :alt="listDetail.name">
                     </p>
-                    <p v-if="listDetail.caption" class="detail-text">{{ listDetail.caption }}</p>
-                    <p v-if="listDetail.recommendStory" class="detail-text multiline">おすすめコンテンツ：{{ listDetail.recommendStory }}</p>
-                    <p v-if="!listDetail.caption && !listDetail.recommendStory" class="detail-text">紹介文は準備中です。</p>
-                    <button class="button" @click="listDetailCode = null">閉じる</button>
+                    <div v-if="listDetail.caption" class="info-box">
+                        <p class="info-label">おすすめポイント</p>
+                        <p>{{ listDetail.caption }}</p>
+                    </div>
+                    <div v-if="listDetail.recommendStory" class="info-box">
+                        <p class="info-label">おすすめコンテンツ</p>
+                        <p class="multiline">{{ listDetail.recommendStory }}</p>
+                    </div>
+                    <p v-if="!listDetail.caption && !listDetail.recommendStory" class="list-lead">紹介文は準備中です。</p>
+                    <button class="button reset" @click="listDetailCode = null">閉じる</button>
                 </div>
             </div>
         </div>
@@ -93,7 +101,7 @@
         <!-- 質問画面 -->
         <div v-else-if="!isLoading && !quizFinished && quizStarted" class="question-screen">
             <div class="content-box">
-                <p>{{ currentQuestion.question }}</p>
+                <p class="question-text">{{ currentQuestion.question }}</p>
                 <div class="options">
                     <button v-for="option in currentQuestion.options" :key="option.answer"
                         class="button" @click="handleAnswer(option)"> {{ option.answer }}
@@ -118,11 +126,14 @@
                         @error="resultImageError = true">
                 </p>
                 <!-- キャプション -->
-                <p v-if="resultCaption.caption">おすすめポイント：{{ resultCaption.caption }}</p>
-
-                <p v-if="resultCaption.recommendStory" class="multiline">
-                    おすすめコンテンツ：{{ resultCaption.recommendStory }}
-                </p>
+                <div v-if="resultCaption.caption" class="info-box">
+                    <p class="info-label">おすすめポイント</p>
+                    <p>{{ resultCaption.caption }}</p>
+                </div>
+                <div v-if="resultCaption.recommendStory" class="info-box">
+                    <p class="info-label">おすすめコンテンツ</p>
+                    <p class="multiline">{{ resultCaption.recommendStory }}</p>
+                </div>
                 <!-- ツイッター共有ボタン -->
                 <button class="tweet-button" @click="shareOnTwitter">
                     診断結果をポストする
