@@ -65,7 +65,7 @@
         <div v-if="quizFinished" class="result-screen">
             <div class="content-box">
                 <h2>あなたへのおすすめリョ受けカプは・・・</h2>
-                <p :style="{ backgroundColor: resultCaption.bgColor }" class="resultCaplingText">{{ result }}</p>
+                <p :style="{ backgroundColor: resultCaption.bgColor || '#888888' }" class="resultCaplingText">{{ result }}</p>
                 <p v-if="resultTypeCode && !resultImageError">
                     <img class="responsive-img" :src="'img/' + resultTypeCode + '.png'" width="300" :alt="result"
                         @error="resultImageError = true">
