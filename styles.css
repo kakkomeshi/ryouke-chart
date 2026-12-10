@@ -16,10 +16,13 @@
 /* ===== 全体 ===== */
 html {
   background-color: var(--bg);
+  /* 画面切り替えのアニメーション中に横にはみ出して、スマホで画面が縮小表示されるのを防ぐ */
+  overflow-x: hidden;
 }
 
 body {
   margin: 0;
+  overflow-x: hidden;
   min-height: 100vh;
   font-family: "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Meiryo", sans-serif;
   color: var(--text);
@@ -130,10 +133,13 @@ p {
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
 }
 
+/* キャラ画像：縦長・横長があるので、同じ大きさの枠に収めて大きさを揃える */
 .responsive-img {
+  display: block;
   width: 100%;
-  height: auto;
   max-width: 300px;
+  height: 230px;
+  margin: 0 auto;
   object-fit: contain;
 }
 
@@ -192,6 +198,19 @@ button.back-button:disabled {
 
 button.back-button:disabled {
   color: #cccccc;
+}
+
+/* トップに戻る */
+button.top-button,
+button.top-button:hover {
+  margin-top: 0;
+  padding-top: 4px;
+  background-color: transparent;
+  box-shadow: none;
+  font-weight: 400;
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-decoration: underline;
 }
 
 /* ポスト */

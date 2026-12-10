@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- app.js / CSS を更新したら ?v= の日付も変える（ブラウザに古いファイルが残らないように） -->
     <link rel="icon" href="favicon.png" type="image/png">
     <title>おすすめリョ受けカプ診断チャート</title>
     <meta name="description" content="いくつかの質問に答えるだけで、あなたにぴったりのリョーマ受けカップリングを診断します。">
@@ -22,8 +23,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="animation.css">
+    <link rel="stylesheet" href="styles.css?v=20261210c">
+    <link rel="stylesheet" href="animation.css?v=20261210c">
 </head>
 
 <body>
@@ -111,6 +112,7 @@
                     <button class="button back-button" @click="goBack" :disabled="nowQuestionIndex === 0">
                         一つ前に戻る
                     </button>
+                    <button class="button top-button" @click="backToTop">トップに戻る</button>
                 </div>
             </div>
             <!-- <p>候補カプ: {{ remainingTypes }}</p> -->
@@ -149,7 +151,7 @@
     <footer class="footer">
         <p>© 2024 おすすめリョ受けカプ診断</p>
     </footer>
-    <script src="app.js"></script>
+    <script src="app.js?v=20261210c"></script>
 
 </body>
 

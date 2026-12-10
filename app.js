@@ -433,6 +433,13 @@ const app = Vue.createApp({
             this.resultImageError = false;
             this.quizFinished = true;
         },
+        // 診断の途中でトップ画面に戻る
+        backToTop() {
+            if (this.nowQuestionIndex > 0 && !window.confirm("診断を中断してトップに戻りますか？")) return;
+            this.resetQuiz();
+            this.playSlide("left");
+            window.scrollTo(0, 0);
+        },
         resetQuiz() {
             this.currentQuestionIndex = 0;
             this.remainingTypes = [];
