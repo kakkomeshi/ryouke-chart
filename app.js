@@ -17,6 +17,10 @@ const TAP_LOCK_MS = 400;
 // 絞り込みをしない「どちらともいえない」系の回答
 const NEUTRAL_ANSWERS = ["どちらともいえない"];
 
+// 次の質問は「候補をなるべく均等に分けられる質問」の上位何問からランダムに選ぶか
+// 1 にすると最も偏りが小さくなり、増やすほど流れのバリエーションが増える
+const CANDIDATE_POOL_SIZE = 2;
+
 // JSONを取得する（失敗したら例外）
 async function fetchJson(url) {
     const response = await fetch(url);
@@ -370,6 +374,16 @@ const app = Vue.createApp({
         selectRandomQuestion() {
             this.pushQuestion(Math.floor(Math.random() * this.questions.length));
         },
+        // この質問に答えたあと、平均で何カプ残るか（小さいほど均等に分けられる）
+        // 「どちらともいえない」は絞り込まないので計算に入れない
+        expectedRemaining(question) {
+            const counts = question.options
+                .filter(option => !NEUTRAL_ANSWERS.includes(option.answer))
+                .map(option => this.remainingTypes.filter(type => option.includedTypes.includes(type)).length);
+            const total = counts.reduce((sum, count) => sum + count, 0);
+            if (total === 0) return this.remainingTypes.length;
+            return counts.reduce((sum, count) => sum + count * count, 0) / total;
+        },
         // 次の質問を選ぶ
         selectNextQuestion() {
             const askedIndexes = new Set(this.questionHistory.map(history => history.questIndex));
@@ -393,8 +407,13 @@ const app = Vue.createApp({
                 return;
             }
 
-            // 毎回違う流れになるよう、出題できる質問からランダムに選ぶ
-            const selected = validQuestions[Math.floor(Math.random() * validQuestions.length)];
+            // 候補をなるべく均等に分けられる質問を優先する（カプごとの出やすさの偏りを減らすため）
+            // 上位 CANDIDATE_POOL_SIZE 問からランダムに選び、毎回違う流れにする
+            const ranked = validQuestions
+                .map(question => ({ question, score: this.expectedRemaining(question), tieBreak: Math.random() }))
+                .sort((a, b) => a.score - b.score || a.tieBreak - b.tieBreak);
+            const pool = ranked.slice(0, CANDIDATE_POOL_SIZE);
+            const selected = pool[Math.floor(Math.random() * pool.length)].question;
 
             this.pushQuestion(this.questions.indexOf(selected));
             this.nowQuestionIndex++;
