@@ -23,8 +23,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261210f">
-    <link rel="stylesheet" href="animation.css?v=20261210f">
+    <link rel="stylesheet" href="styles.css?v=20261211a">
+    <link rel="stylesheet" href="animation.css?v=20261211a">
 </head>
 
 <body>
@@ -39,7 +39,7 @@
                         :class="{ 'is-result': item.code === resultTypeCode }" @click="listDetailCode = item.code">
                         <span v-if="item.code === resultTypeCode" class="type-badge">あなたの結果</span>
                         <img v-if="!missingImages[item.code]" :src="'img/' + item.code + '.png'" :alt="item.name"
-                            loading="lazy" @error="missingImages[item.code] = true">
+                            loading="lazy" @load="readEdgeColor(item.code, $event)" @error="missingImages[item.code] = true">
                         <span v-else class="type-noimage">No Image</span>
                         <span class="type-name" :style="{ backgroundColor: item.bgColor }">{{ item.name }}</span>
                     </button>
@@ -52,7 +52,8 @@
                 <div class="modal content-box">
                     <p class="resultCaplingText" :style="{ backgroundColor: listDetail.bgColor }">{{ listDetail.name }}</p>
                     <p v-if="!missingImages[listDetail.code]">
-                        <img class="responsive-img" :src="'img/' + listDetail.code + '.png'" :alt="listDetail.name">
+                        <img class="responsive-img" :src="'img/' + listDetail.code + '.png'" :alt="listDetail.name"
+                            @load="readEdgeColor(listDetail.code, $event)">
                     </p>
                     <div v-if="listDetail.caption" class="info-box">
                         <p class="info-label">おすすめポイント</p>
@@ -122,10 +123,10 @@
         <div v-if="quizFinished" class="result-screen">
             <div class="content-box">
                 <h2>あなたへのおすすめリョ受けカプは・・・</h2>
-                <p :style="{ backgroundColor: resultCaption.bgColor || '#888888' }" class="resultCaplingText">{{ result }}</p>
+                <p :style="{ backgroundColor: capColor(resultTypeCode) }" class="resultCaplingText">{{ result }}</p>
                 <p v-if="resultTypeCode && !resultImageError">
                     <img class="responsive-img" :src="'img/' + resultTypeCode + '.png'" width="300" :alt="result"
-                        @error="resultImageError = true">
+                        @load="readEdgeColor(resultTypeCode, $event)" @error="resultImageError = true">
                 </p>
                 <!-- キャプション -->
                 <div v-if="resultCaption.caption" class="info-box">
@@ -161,7 +162,7 @@
     <footer class="footer">
         <p>© 2026 おすすめリョ受けカプ診断</p>
     </footer>
-    <script src="app.js?v=20261210f"></script>
+    <script src="app.js?v=20261211a"></script>
 
 </body>
 

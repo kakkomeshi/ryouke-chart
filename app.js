@@ -200,6 +200,67 @@ function writeCache(key, value) {
     }
 }
 
+// カプ画像のふち（外周の縁取り）の色を読み取る
+// 画像を小さく描き、各行・各列の「いちばん外側の不透明ピクセル」の少し内側の色を集めて、いちばん多い色を返す
+function imageEdgeColor(img) {
+    const width = 300;
+    const height = Math.max(1, Math.round(img.naturalHeight * width / img.naturalWidth));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    context.drawImage(img, 0, 0, width, height);
+    const pixels = context.getImageData(0, 0, width, height).data;
+    const alphaAt = (x, y) => pixels[(y * width + x) * 4 + 3];
+
+    const buckets = new Map(); // 似た色ごとに数と合計を集める
+    const sample = (x, y) => {
+        const i = (y * width + x) * 4;
+        if (pixels[i + 3] < 250) return;
+        const [r, g, b] = [pixels[i], pixels[i + 1], pixels[i + 2]];
+        const key = (r >> 4) * 256 + (g >> 4) * 16 + (b >> 4);
+        const bucket = buckets.get(key) || { count: 0, r: 0, g: 0, b: 0 };
+        bucket.count++;
+        bucket.r += r;
+        bucket.g += g;
+        bucket.b += b;
+        buckets.set(key, bucket);
+    };
+    const inset = 2; // ふちの境目はぼけているので少し内側を見る
+    for (let y = 0; y < height; y++) {
+        let left = -1, right = -1;
+        for (let x = 0; x < width; x++) {
+            if (alphaAt(x, y) >= 128) {
+                if (left < 0) left = x;
+                right = x;
+            }
+        }
+        if (left < 0) continue;
+        sample(Math.min(left + inset, width - 1), y);
+        sample(Math.max(right - inset, 0), y);
+    }
+    for (let x = 0; x < width; x++) {
+        let top = -1, bottom = -1;
+        for (let y = 0; y < height; y++) {
+            if (alphaAt(x, y) >= 128) {
+                if (top < 0) top = y;
+                bottom = y;
+            }
+        }
+        if (top < 0) continue;
+        sample(x, Math.min(top + inset, height - 1));
+        sample(x, Math.max(bottom - inset, 0));
+    }
+
+    let best = null;
+    buckets.forEach(bucket => {
+        if (!best || bucket.count > best.count) best = bucket;
+    });
+    if (!best) return null;
+    const hex = value => Math.round(value / best.count).toString(16).padStart(2, "0");
+    return `#${hex(best.r)}${hex(best.g)}${hex(best.b)}`;
+}
+
 const app = Vue.createApp({
     data() {
         return {
@@ -220,6 +281,7 @@ const app = Vue.createApp({
             showTypeList: false, // 全カプ一覧を表示中
             listDetailCode: null, // 一覧で詳細を開いているカプ
             missingImages: {}, // 画像が読めなかったカプ
+            edgeColors: {}, // カプ画像のふちの色（カプ名の背景色に使う）
             tapLocked: false, // 連打防止中
         };
     },
@@ -237,7 +299,7 @@ const app = Vue.createApp({
                 .map(code => ({
                     code,
                     name: this.types[code],
-                    bgColor: (this.captions[code] && this.captions[code].bgColor) || "#888888",
+                    bgColor: this.capColor(code),
                 }));
         },
         listDetail() {
@@ -246,7 +308,7 @@ const app = Vue.createApp({
             return {
                 code: this.listDetailCode,
                 name: this.types[this.listDetailCode],
-                bgColor: caption.bgColor || "#888888",
+                bgColor: this.capColor(this.listDetailCode),
                 caption: caption.caption,
                 recommendStory: caption.recommendStory,
             };
@@ -265,6 +327,21 @@ const app = Vue.createApp({
         },
     },
     methods: {
+        // カプ名の背景色：画像のふちの色 → シートの bgColor → グレー の順で使う
+        capColor(code) {
+            return this.edgeColors[code] || (this.captions[code] && this.captions[code].bgColor) || "#888888";
+        },
+        // 画像が読み込めたら、ふちの色を読み取って覚えておく
+        readEdgeColor(code, event) {
+            if (!code || this.edgeColors[code]) return;
+            try {
+                const color = imageEdgeColor(event.target);
+                if (color) this.edgeColors[code] = color;
+            } catch (error) {
+                // 読み取れなくてもシートの色で表示を続ける
+                console.warn("画像のふちの色を読み取れませんでした:", code, error);
+            }
+        },
         // ---- データ読み込み ----
         async loadData() {
             this.isLoading = true;
