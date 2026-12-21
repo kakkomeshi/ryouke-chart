@@ -14,6 +14,8 @@ function doPost(e) {
     if (!password || body.password !== password) {
       return reply({ ok: false, error: "合言葉が違います" });
     }
+    // ログイン確認だけ（管理画面の入口で使う）
+    if (body.action === "check") return reply({ ok: true });
     validate(body.captions);
     validate(body.questions);
 

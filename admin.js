@@ -87,6 +87,88 @@ function toTsv(rows) {
     return rows.map(r => r.map(esc).join("\t")).join("\n");
 }
 
+
+// ---- 出現確率のシミュレーション（app.js の出題ロジックと同じ動きを再現する） ----
+// app.js の NEUTRAL_ANSWERS / CANDIDATE_POOL_SIZE と同じ値にしておく
+const NEUTRAL_ANSWERS = ["どちらともいえない"];
+const CANDIDATE_POOL_SIZE = 2;
+
+function popcount32(x) {
+    x -= (x >>> 1) & 0x55555555;
+    x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+    return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24;
+}
+
+// 診断を何回かシミュレートして、カプごとの結果になる割合を返す
+// mode: "all" = 全回答を同じ確率で選ぶ / "yesno" = 「どちらともいえない」を選ばない
+function createSimulator(codes, questions, mode) {
+    const n = codes.length;
+    const W = Math.max(1, Math.ceil(n / 32));
+    const bit = Object.fromEntries(codes.map((c, i) => [c, i]));
+    const qs = questions.map(q => ({
+        options: q.options.map(o => {
+            const mask = new Uint32Array(W);
+            o.includedTypes.forEach(c => { if (c in bit) mask[bit[c] >>> 5] |= 1 << (bit[c] & 31); });
+            return { neutral: NEUTRAL_ANSWERS.includes(o.answer), mask };
+        }),
+    }));
+    const count = (rem, mask) => { let k = 0; for (let w = 0; w < W; w++) k += popcount32((rem[w] & mask[w]) >>> 0); return k; };
+    const total = rem => { let k = 0; for (let w = 0; w < W; w++) k += popcount32(rem[w] >>> 0); return k; };
+
+    const startMask = new Uint32Array(W);
+    qs.forEach(q => q.options.forEach(o => { for (let w = 0; w < W; w++) startMask[w] |= o.mask[w]; }));
+    const tally = new Float64Array(n);
+    let none = 0, done = 0;
+
+    function runOnce() {
+        const rem = Uint32Array.from(startMask);
+        const asked = new Uint8Array(qs.length);
+        let qi = Math.floor(Math.random() * qs.length);
+        for (let guard = 0; guard <= qs.length; guard++) {
+            asked[qi] = 1;
+            let options = qs[qi].options;
+            if (mode === "yesno") {
+                const non = options.filter(o => !o.neutral);
+                if (non.length) options = non;
+            }
+            const chosen = options[Math.floor(Math.random() * options.length)];
+            if (!chosen.neutral) for (let w = 0; w < W; w++) rem[w] &= chosen.mask[w];
+            const remCount = total(rem);
+            if (remCount <= 1) break;
+
+            const valid = [];
+            qs.forEach((q, i) => {
+                if (asked[i]) return;
+                const counts = q.options.map(o => count(rem, o.mask));
+                if (!counts.every(k => k > 0) || !counts.some(k => k < remCount)) return;
+                const nn = q.options.map((o, k) => (o.neutral ? null : counts[k])).filter(k => k !== null);
+                const sum = nn.reduce((s, k) => s + k, 0);
+                const score = sum === 0 ? remCount : nn.reduce((s, k) => s + k * k, 0) / sum;
+                valid.push({ i, score, tie: Math.random() });
+            });
+            if (!valid.length) break;
+            valid.sort((a, b) => a.score - b.score || a.tie - b.tie);
+            const pool = valid.slice(0, CANDIDATE_POOL_SIZE);
+            qi = pool[Math.floor(Math.random() * pool.length)].i;
+        }
+        const remCount = total(rem);
+        if (remCount === 0) { none++; return; }
+        let pick = Math.floor(Math.random() * remCount);
+        for (let i = 0; i < n; i++) {
+            if (rem[i >>> 5] & (1 << (i & 31))) { if (pick-- === 0) { tally[i]++; break; } }
+        }
+    }
+    return {
+        step(runs) { for (let k = 0; k < runs; k++) { runOnce(); done++; } },
+        get done() { return done; },
+        result() {
+            const probs = {};
+            codes.forEach((c, i) => { probs[c] = done ? tally[i] / done : 0; });
+            return { probs, none: done ? none / done : 0 };
+        },
+    };
+}
+
 const emptyCaption = () => ({ caption: "", recommendStory: "", bgColor: "", data: "" });
 
 Vue.createApp({
@@ -104,8 +186,22 @@ Vue.createApp({
             search: "",
             qsearch: "",
             imgMissing: {},
-            saveUrl: "",
+            saveUrl: (typeof ADMIN_SAVE_URL === "string" ? ADMIN_SAVE_URL : "").trim(),
+            configuredUrl: typeof ADMIN_SAVE_URL === "string" && ADMIN_SAVE_URL.trim() !== "",
             savePassword: "",
+            authed: false,
+            checkingLogin: true,
+            loggingIn: false,
+            loginError: "",
+            rememberLogin: true,
+            probs: null,
+            probNone: 0,
+            probMode: "all",
+            probStatus: "",
+            probToken: 0,
+            probTimer: null,
+            sortByProb: false,
+            onlyUnset: false,
             saving: false,
         };
     },
@@ -114,8 +210,17 @@ Vue.createApp({
         typeList() { return this.typeCodes.map(code => ({ code, name: this.types[code] })); },
         filteredTypes() {
             const s = this.search.trim().toLowerCase();
-            return this.typeList.filter(t => !s || t.name.toLowerCase().includes(s) || t.code.toLowerCase().includes(s));
+            const list = this.typeList.filter(t => !s || t.name.toLowerCase().includes(s) || t.code.toLowerCase().includes(s));
+            if (this.sortByProb && this.probs) list.sort((a, b) => (this.probs[b.code] || 0) - (this.probs[a.code] || 0));
+            return list;
         },
+        answerRows() {
+            const code = this.selectedCode;
+            return this.questions.map((q, index) => ({ q, index }))
+                .filter(item => !this.onlyUnset || !item.q.options.some(o => o.includedTypes.includes(code)));
+        },
+        onCount() { return this.questions.reduce((s, q) => s + q.options.filter(o => o.includedTypes.includes(this.selectedCode)).length, 0); },
+        totalOptions() { return this.questions.reduce((s, q) => s + q.options.length, 0); },
         filteredQuestions() {
             const s = this.qsearch.trim();
             return this.questions.map((q, index) => ({ q, index })).filter(item => !s || item.q.question.includes(s));
@@ -162,22 +267,82 @@ Vue.createApp({
     },
     async mounted() {
         window.addEventListener("beforeunload", e => { if (this.dirty) { e.preventDefault(); e.returnValue = ""; } });
+        // 記憶してあるログイン情報があれば、自動でログインを試す
         try {
             const s = JSON.parse(localStorage.getItem(SAVE_SETTINGS_KEY) || "{}");
-            this.saveUrl = s.url || "";
+            if (!this.configuredUrl) this.saveUrl = s.url || "";
             this.savePassword = s.password || "";
         } catch (e) { /* noop */ }
-        const draft = this.readDraft();
-        if (draft) {
-            this.applyData(draft);
-            this.dirty = true;
-            this.setStatus("ok", "前回の下書きを読み込みました。最新のシートに戻したい場合は「書き出し」タブから読み込み直せます。");
-            this.loading = false;
-        } else {
-            await this.loadFromSource();
+        if (this.saveUrl && this.savePassword) {
+            try { await this.verifyPassword(); this.authed = true; } catch (e) { this.savePassword = ""; }
         }
+        this.checkingLogin = false;
+        if (this.authed) await this.startEditor();
     },
     methods: {
+        // 合言葉の確認（Apps Script 側で照合する。URLにはGETで届かないよう POST）
+        async verifyPassword() {
+            const response = await fetch(this.saveUrl.trim(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "check", password: this.savePassword }) });
+            const result = await response.json();
+            if (!result.ok) throw new Error(result.error || "ログインできませんでした");
+        },
+        async login() {
+            this.loggingIn = true;
+            this.loginError = "";
+            try {
+                await this.verifyPassword();
+                this.saveSettings();
+                this.authed = true;
+                await this.startEditor();
+            } catch (error) {
+                this.loginError = "ログインできませんでした: " + error.message + "（URL・合言葉・スクリプトの設置を確認してください）";
+            }
+            this.loggingIn = false;
+        },
+        logout() {
+            if (this.dirty && !confirm("未書き出しの変更は、このブラウザの下書きに残ります。ログアウトしますか？")) return;
+            try { localStorage.removeItem(SAVE_SETTINGS_KEY); } catch (e) { /* noop */ }
+            this.savePassword = "";
+            this.authed = false;
+        },
+        // ---- 出現確率 ----
+        pctText(code) {
+            const p = this.probs && this.probs[code];
+            return p === undefined ? "" : (p * 100).toFixed(1) + "%";
+        },
+        scheduleProb(delay) {
+            clearTimeout(this.probTimer);
+            this.probTimer = setTimeout(() => this.runProb(), delay);
+        },
+        // 画面が固まらないよう、少しずつ計算する
+        async runProb() {
+            if (!this.questions.length || !this.typeCodes.length) return;
+            const token = ++this.probToken;
+            const RUNS = 20000, CHUNK = 500;
+            const sim = createSimulator(this.typeCodes, JSON.parse(JSON.stringify(this.questions)), this.probMode);
+            while (sim.done < RUNS) {
+                sim.step(CHUNK);
+                this.probStatus = `計算中... ${Math.round(sim.done / RUNS * 100)}%`;
+                await new Promise(r => setTimeout(r));
+                if (token !== this.probToken) return; // 新しい計算が始まったので中止
+            }
+            const { probs, none } = sim.result();
+            this.probs = probs;
+            this.probNone = none;
+            this.probStatus = `${RUNS.toLocaleString()}回の平均${none > 0 ? `／該当なし ${(none * 100).toFixed(1)}%` : ""}。全カプ均等なら ${(100 / this.typeCodes.length).toFixed(1)}%`;
+        },
+        async startEditor() {
+            const draft = this.readDraft();
+            if (draft) {
+                this.applyData(draft);
+                this.dirty = true;
+                this.setStatus("ok", "前回の下書きを読み込みました。最新のシートに戻したい場合は「書き出し」タブから読み込み直せます。");
+                this.loading = false;
+            } else {
+                await this.loadFromSource();
+            }
+        },
         setStatus(type, text) { this.status = { type, text }; },
         applyData({ types, captions, questions }) {
             this.types = types;
@@ -213,6 +378,7 @@ Vue.createApp({
                 this.setStatus("error", "データを読み込めませんでした: " + error.message);
             }
             this.loading = false;
+            this.scheduleProb(0);
         },
         async reloadFromSheet() {
             if (this.dirty && !confirm("下書きを破棄して、スプレッドシートの内容を読み込み直します。よろしいですか？")) return;
@@ -222,6 +388,7 @@ Vue.createApp({
         // ---- 下書き ----
         touch() {
             this.dirty = true;
+            this.scheduleProb(1200);
             try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ types: this.types, captions: this.captions, questions: this.questions })); } catch (e) { /* 保存できなくても続ける */ }
         },
         readDraft() {
@@ -304,7 +471,10 @@ Vue.createApp({
         },
         // ---- シートに直接保存（Google Apps Script 経由） ----
         saveSettings() {
-            try { localStorage.setItem(SAVE_SETTINGS_KEY, JSON.stringify({ url: this.saveUrl.trim(), password: this.savePassword })); } catch (e) { /* noop */ }
+            try {
+                if (this.rememberLogin) localStorage.setItem(SAVE_SETTINGS_KEY, JSON.stringify({ url: this.saveUrl.trim(), password: this.savePassword }));
+                else localStorage.removeItem(SAVE_SETTINGS_KEY);
+            } catch (e) { /* noop */ }
         },
         async saveToSheet() {
             if (this.allWarnings.length && !confirm("確認事項の警告があります。このまま保存しますか？")) return;

@@ -11,11 +11,28 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="admin.css?v=20261221a">
+    <link rel="stylesheet" href="admin.css?v=20261221c">
 </head>
 
 <body>
     <div id="admin" v-cloak>
+        <!-- ログイン -->
+        <div v-if="!authed" class="login">
+            <h1>管理画面</h1>
+            <p v-if="checkingLogin" class="muted">確認中...</p>
+            <form v-else @submit.prevent="login">
+                <label v-if="!configuredUrl">WebアプリのURL<small>（admin-config.js に書いておくと入力不要）</small>
+                    <input v-model="saveUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+                </label>
+                <label>合言葉
+                    <input type="password" v-model="savePassword" autocomplete="current-password" autofocus>
+                </label>
+                <label class="check"><input type="checkbox" v-model="rememberLogin"> このブラウザに記憶する</label>
+                <button class="btn primary" :disabled="loggingIn || !saveUrl || !savePassword">{{ loggingIn ? '確認中...' : 'ログイン' }}</button>
+                <p v-if="loginError" class="warn-text">{{ loginError }}</p>
+            </form>
+        </div>
+        <template v-else>
         <header class="admin-header">
             <h1>管理画面</h1>
             <p class="admin-note">
@@ -39,11 +56,21 @@
             <section v-if="tab === 'captions'" class="panel two-col">
                 <aside class="list">
                     <input class="search" v-model="search" placeholder="カプ名・コードで検索">
+                    <div class="prob-box">
+                        <p class="prob-title">出現確率（シミュレーション）</p>
+                        <select v-model="probMode" @change="scheduleProb(0)">
+                            <option value="all">全回答を均等に選ぶ（3択）</option>
+                            <option value="yesno">はい／いいえだけ均等に選ぶ</option>
+                        </select>
+                        <p class="muted">{{ probStatus }}</p>
+                        <label class="check"><input type="checkbox" v-model="sortByProb"> 確率の高い順に並べる</label>
+                    </div>
                     <ul>
                         <li v-for="t in filteredTypes" :key="t.code" :class="{ active: t.code === selectedCode }"
                             @click="selectedCode = t.code">
                             <span class="swatch" :style="{ background: colorOf(t.code) }"></span>
                             {{ t.name }} <small>{{ t.code }}</small>
+                            <span v-if="probs" class="prob-pct">{{ pctText(t.code) }}</span>
                             <span v-if="!captions[t.code] || !captions[t.code].caption" class="warn" title="おすすめポイントが空です">!</span>
                         </li>
                     </ul>
@@ -76,6 +103,26 @@
                         <label>data（予備欄）
                             <input v-model="current.data" @input="touch">
                         </label>
+                    </div>
+
+                    <div class="answer-settings">
+                        <p class="preview-title">質問の回答設定
+                            <small v-if="probs">（このカプの出現確率：<b>{{ pctText(selectedCode) }}</b>）</small>
+                        </p>
+                        <p class="hint">「{{ types[selectedCode] }}」が残る回答を ON にします（ON ＝ その回答を選んでもこのカプは候補に残る）。変更はすぐ質問の設定に反映されます。</p>
+                        <p class="hint">ON の回答数：{{ onCount }} / {{ totalOptions }}
+                            <label class="check inline"><input type="checkbox" v-model="onlyUnset"> どの回答にも入っていない質問だけ表示</label>
+                        </p>
+                        <div v-for="item in answerRows" :key="item.index" class="answer-row">
+                            <p class="answer-q"><b>{{ item.index + 1 }}.</b> {{ item.q.question }}</p>
+                            <div class="chips">
+                                <button v-for="(opt, oi) in item.q.options" :key="oi" class="chip"
+                                    :class="{ on: opt.includedTypes.includes(selectedCode) }"
+                                    @click="toggle(opt, selectedCode)">
+                                    {{ opt.answer }}
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="preview">
@@ -152,13 +199,7 @@
                 <div class="export-block">
                     <h2>シートに直接保存</h2>
                     <p class="muted">事前にGoogle Apps Scriptの設置が必要です（READMEの「管理画面からシートに直接保存する」を参照）。保存すると、キャプションシートと質問シートの<b>全体が置き換わります</b>（直前の内容は「バックアップ_」シートに1世代だけ残ります）。</p>
-                    <label>WebアプリのURL
-                        <input v-model="saveUrl" @input="saveSettings" placeholder="https://script.google.com/macros/s/…/exec">
-                    </label>
-                    <label>合言葉
-                        <input type="password" v-model="savePassword" @input="saveSettings" autocomplete="off">
-                    </label>
-                    <button class="btn primary" :disabled="saving || !saveUrl || !savePassword" @click="saveToSheet">
+                    <button class="btn primary" :disabled="saving" @click="saveToSheet">
                         {{ saving ? '保存中...' : 'シートに保存' }}
                     </button>
                 </div>
@@ -198,8 +239,11 @@
                 </div>
             </section>
         </main>
+        <p class="logout"><button class="btn small" @click="logout">ログアウト</button></p>
+        </template>
     </div>
-    <script src="admin.js?v=20261221a"></script>
+    <script src="admin-config.js?v=20261221c"></script>
+    <script src="admin.js?v=20261221c"></script>
 </body>
 
 </html>
