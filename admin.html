@@ -149,7 +149,21 @@
 
             <!-- ===== 書き出し ===== -->
             <section v-if="tab === 'export'" class="panel">
-                <p>それぞれ「コピー」を押して、スプレッドシートの<b>A1セル</b>を選んで貼り付けてください（シート全体を置き換えます。貼り付ける前に元のシートをバックアップしておくと安心です）。</p>
+                <div class="export-block">
+                    <h2>シートに直接保存</h2>
+                    <p class="muted">事前にGoogle Apps Scriptの設置が必要です（READMEの「管理画面からシートに直接保存する」を参照）。保存すると、キャプションシートと質問シートの<b>全体が置き換わります</b>（直前の内容は「バックアップ_」シートに1世代だけ残ります）。</p>
+                    <label>WebアプリのURL
+                        <input v-model="saveUrl" @input="saveSettings" placeholder="https://script.google.com/macros/s/…/exec">
+                    </label>
+                    <label>合言葉
+                        <input type="password" v-model="savePassword" @input="saveSettings" autocomplete="off">
+                    </label>
+                    <button class="btn primary" :disabled="saving || !saveUrl || !savePassword" @click="saveToSheet">
+                        {{ saving ? '保存中...' : 'シートに保存' }}
+                    </button>
+                </div>
+
+                <p>手動で反映する場合は、それぞれ「コピー」を押して、スプレッドシートの<b>A1セル</b>を選んで貼り付けてください（シート全体を置き換えます。貼り付ける前に元のシートをバックアップしておくと安心です）。</p>
 
                 <div v-if="allWarnings.length" class="warn-box">
                     <p><b>確認してください</b></p>
