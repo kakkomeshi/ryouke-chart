@@ -51,3 +51,6 @@ label small { font-weight: 400; color: var(--muted); margin-left: 6px; }
 .info-label { margin: 0 0 4px; font-weight: 800; color: var(--primary); }
 .multiline { white-space: pre-wrap; }
 .export-block { margin-bottom: 20px; }
+.login { max-width: 420px; margin: 60px auto; background: #fff; border-radius: 16px; padding: 24px; }
+.login .check { display: flex; align-items: center; gap: 6px; font-weight: 400; }
+.logout { text-align: center; }

@@ -104,8 +104,14 @@ Vue.createApp({
             search: "",
             qsearch: "",
             imgMissing: {},
-            saveUrl: "",
+            saveUrl: (typeof ADMIN_SAVE_URL === "string" ? ADMIN_SAVE_URL : "").trim(),
+            configuredUrl: typeof ADMIN_SAVE_URL === "string" && ADMIN_SAVE_URL.trim() !== "",
             savePassword: "",
+            authed: false,
+            checkingLogin: true,
+            loggingIn: false,
+            loginError: "",
+            rememberLogin: true,
             saving: false,
         };
     },
@@ -162,22 +168,56 @@ Vue.createApp({
     },
     async mounted() {
         window.addEventListener("beforeunload", e => { if (this.dirty) { e.preventDefault(); e.returnValue = ""; } });
+        // 記憶してあるログイン情報があれば、自動でログインを試す
         try {
             const s = JSON.parse(localStorage.getItem(SAVE_SETTINGS_KEY) || "{}");
-            this.saveUrl = s.url || "";
+            if (!this.configuredUrl) this.saveUrl = s.url || "";
             this.savePassword = s.password || "";
         } catch (e) { /* noop */ }
-        const draft = this.readDraft();
-        if (draft) {
-            this.applyData(draft);
-            this.dirty = true;
-            this.setStatus("ok", "前回の下書きを読み込みました。最新のシートに戻したい場合は「書き出し」タブから読み込み直せます。");
-            this.loading = false;
-        } else {
-            await this.loadFromSource();
+        if (this.saveUrl && this.savePassword) {
+            try { await this.verifyPassword(); this.authed = true; } catch (e) { this.savePassword = ""; }
         }
+        this.checkingLogin = false;
+        if (this.authed) await this.startEditor();
     },
     methods: {
+        // 合言葉の確認（Apps Script 側で照合する。URLにはGETで届かないよう POST）
+        async verifyPassword() {
+            const response = await fetch(this.saveUrl.trim(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "check", password: this.savePassword }) });
+            const result = await response.json();
+            if (!result.ok) throw new Error(result.error || "ログインできませんでした");
+        },
+        async login() {
+            this.loggingIn = true;
+            this.loginError = "";
+            try {
+                await this.verifyPassword();
+                this.saveSettings();
+                this.authed = true;
+                await this.startEditor();
+            } catch (error) {
+                this.loginError = "ログインできませんでした: " + error.message + "（URL・合言葉・スクリプトの設置を確認してください）";
+            }
+            this.loggingIn = false;
+        },
+        logout() {
+            if (this.dirty && !confirm("未書き出しの変更は、このブラウザの下書きに残ります。ログアウトしますか？")) return;
+            try { localStorage.removeItem(SAVE_SETTINGS_KEY); } catch (e) { /* noop */ }
+            this.savePassword = "";
+            this.authed = false;
+        },
+        async startEditor() {
+            const draft = this.readDraft();
+            if (draft) {
+                this.applyData(draft);
+                this.dirty = true;
+                this.setStatus("ok", "前回の下書きを読み込みました。最新のシートに戻したい場合は「書き出し」タブから読み込み直せます。");
+                this.loading = false;
+            } else {
+                await this.loadFromSource();
+            }
+        },
         setStatus(type, text) { this.status = { type, text }; },
         applyData({ types, captions, questions }) {
             this.types = types;
@@ -304,7 +344,10 @@ Vue.createApp({
         },
         // ---- シートに直接保存（Google Apps Script 経由） ----
         saveSettings() {
-            try { localStorage.setItem(SAVE_SETTINGS_KEY, JSON.stringify({ url: this.saveUrl.trim(), password: this.savePassword })); } catch (e) { /* noop */ }
+            try {
+                if (this.rememberLogin) localStorage.setItem(SAVE_SETTINGS_KEY, JSON.stringify({ url: this.saveUrl.trim(), password: this.savePassword }));
+                else localStorage.removeItem(SAVE_SETTINGS_KEY);
+            } catch (e) { /* noop */ }
         },
         async saveToSheet() {
             if (this.allWarnings.length && !confirm("確認事項の警告があります。このまま保存しますか？")) return;
