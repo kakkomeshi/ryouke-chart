@@ -10,6 +10,9 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -31,6 +34,8 @@ jobs:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
+          # FTPS(暗号化)で送る。サーバーが対応していない場合はここを ftp に戻さず、対応状況を確認すること
+          protocol: ftps
           server-dir: ${{ secrets.FTP_SERVER_DIR || vars.FTP_SERVER_DIR }}
           exclude: |
             **/.git*

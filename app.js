@@ -21,9 +21,17 @@ const NEUTRAL_ANSWERS = ["どちらともいえない"];
 // 1 にすると最も偏りが小さくなり、増やすほど流れのバリエーションが増える
 const CANDIDATE_POOL_SIZE = 2;
 
+// 通信のタイムアウト（ミリ秒）。シートが応答しないときにスピナーのまま止まらないように、時間が来たら失敗扱いにする
+const FETCH_TIMEOUT_MS = 8000;
+
+// シートやJSONに書かれた値を安全に使うための検証
+const CODE_PATTERN = /^[A-Za-z0-9_-]{1,16}$/;
+const COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
+const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
 // JSONを取得する（失敗したら例外）
 async function fetchJson(url) {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!response.ok) {
         throw new Error(`Network response was not ok: ${response.status} ${response.statusText}`);
     }
@@ -32,7 +40,7 @@ async function fetchJson(url) {
 
 // テキストを取得する（失敗したら例外）
 async function fetchText(url) {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!response.ok) {
         throw new Error(`Network response was not ok: ${response.status} ${response.statusText}`);
     }
@@ -85,11 +93,11 @@ function parseCsv(text) {
 // 質問テキストがある行から新しい質問、空の行は直前の質問の選択肢。1 のカプがその回答に含まれる
 function parseQuestionCsv(text, types) {
     const [header, ...rows] = parseCsv(text);
-    const codeByName = Object.fromEntries(Object.entries(types).map(([code, name]) => [name, code]));
+    const codeByName = Object.assign(Object.create(null), Object.fromEntries(Object.entries(types).map(([code, name]) => [name, code])));
 
     const columnCodes = header.slice(2).map(name => {
         const trimmed = name.trim();
-        const code = codeByName[trimmed] || (types[trimmed] ? trimmed : null);
+        const code = codeByName[trimmed] || (hasOwn(types, trimmed) ? trimmed : null);
         if (trimmed && !code) {
             console.warn(`質問シートの列「${trimmed}」が code.json にありません`);
         }
@@ -121,7 +129,7 @@ function parseQuestionCsv(text, types) {
 // 1行目: カップリング名, code, caption, recommendscene, bgColor, data
 function parseCaptionCsv(text, types) {
     const [header, ...rows] = parseCsv(text);
-    const codeByName = Object.fromEntries(Object.entries(types).map(([code, name]) => [name, code]));
+    const codeByName = Object.assign(Object.create(null), Object.fromEntries(Object.entries(types).map(([code, name]) => [name, code])));
     const columnIndex = name => header.findIndex(h => h.trim().toLowerCase() === name.toLowerCase());
     const col = {
         name: columnIndex("カップリング名"),
@@ -136,13 +144,13 @@ function parseCaptionCsv(text, types) {
     const captions = {};
     rows.forEach(cells => {
         const codeCell = cell(cells, col.code);
-        const code = types[codeCell] ? codeCell : codeByName[cell(cells, col.name)];
+        const code = hasOwn(types, codeCell) ? codeCell : codeByName[cell(cells, col.name)];
         if (!code) return;
         captions[code] = {
             caption: cell(cells, col.caption),
             recommendStory: cell(cells, col.recommendStory),
             data: cell(cells, col.data),
-            bgColor: cell(cells, col.bgColor),
+            bgColor: COLOR_PATTERN.test(cell(cells, col.bgColor)) ? cell(cells, col.bgColor) : "",
         };
     });
 
@@ -163,7 +171,7 @@ function parseTypesFromCaptionCsv(text) {
     rows.forEach(cells => {
         const code = (cells[codeIndex] || "").trim();
         const name = (cells[nameIndex] || "").trim();
-        if (code && name) types[code] = name;
+        if (CODE_PATTERN.test(code) && name) types[code] = name;
     });
     return types;
 }
@@ -449,6 +457,11 @@ const app = Vue.createApp({
         },
         // 最初の質問は全ての質問からランダムに選ぶ
         selectRandomQuestion() {
+            if (this.questions.length === 0) {
+                this.loadError = true;
+                this.isLoading = true;
+                return;
+            }
             this.pushQuestion(Math.floor(Math.random() * this.questions.length));
         },
         // この質問に答えたあと、平均で何カプ残るか（小さいほど均等に分けられる）
@@ -606,7 +619,7 @@ const app = Vue.createApp({
             const text = `【リョ受けカプ診断】あなたへのおすすめリョ受けカプは:『${this.result}』 #リョ受けカプ診断`;
             const url = encodeURIComponent(window.location.origin + window.location.pathname);
             const tweetUrl = `${baseUrl}?text=${encodeURIComponent(text)}&url=${url}`;
-            window.open(tweetUrl, "_blank");
+            window.open(tweetUrl, "_blank", "noopener,noreferrer");
         },
     },
     watch: {

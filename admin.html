@@ -5,13 +5,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex, nofollow">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://docs.google.com https://*.googleusercontent.com https://script.google.com; base-uri 'self'; form-action 'none'; object-src 'none'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <link rel="icon" href="favicon.png" type="image/png">
     <title>管理画面｜おすすめリョ受けカプ診断チャート</title>
-    <script src="https://cdn.jsdelivr.net/npm/vue@3.5.47/dist/vue.global.prod.js"></script>
+    <script src="vendor/vue.global.prod.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="admin.css?v=20261221c">
+    <link rel="stylesheet" href="admin.css?v=20261221d">
 </head>
 
 <body>
@@ -27,7 +29,7 @@
                 <label>合言葉
                     <input type="password" v-model="savePassword" autocomplete="current-password" autofocus>
                 </label>
-                <label class="check"><input type="checkbox" v-model="rememberLogin"> このブラウザに記憶する</label>
+                <label class="check"><input type="checkbox" v-model="rememberLogin"> このブラウザに記憶する<small>（合言葉を保存します。自分だけのPCで使ってください）</small></label>
                 <button class="btn primary" :disabled="loggingIn || !saveUrl || !savePassword">{{ loggingIn ? '確認中...' : 'ログイン' }}</button>
                 <p v-if="loginError" class="warn-text">{{ loginError }}</p>
             </form>
@@ -242,8 +244,8 @@
         <p class="logout"><button class="btn small" @click="logout">ログアウト</button></p>
         </template>
     </div>
-    <script src="admin-config.js?v=20261221c"></script>
-    <script src="admin.js?v=20261221c"></script>
+    <script src="admin-config.js?v=20261221d"></script>
+    <script src="admin.js?v=20261221d"></script>
 </body>
 
 </html>
