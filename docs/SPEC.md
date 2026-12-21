@@ -69,8 +69,8 @@
 | 画面 | 条件 | 主な要素 |
 | --- | --- | --- |
 | 全カプ一覧 | `showTypeList` | `.type-grid` のカード(画像+カプ名)。タップで詳細モーダル(`listDetail`)。結果のカプには「あなたの結果」バッジ。ボタン文言は `quizFinished` で「結果に戻る/トップに戻る」 |
-| イントロ | `!quizStarted` | 説明、診断スタート、全カプ一覧(常に表示。読込完了までは `disabled` で薄く表示し、ボタンが遅れて現れてレイアウトがずれるのを防ぐ) |
-| ローディング/エラー | `isLoading && quizStarted` | スピナー or 再読み込み |
+| イントロ | `!quizStarted && !isLoading` | 説明、診断スタート、全カプ一覧(データ読込が終わるまでイントロ全体を出さず、ボタンが遅れて現れるのを防ぐ) |
+| ローディング/エラー | `isLoading`(起動直後から表示) | スピナー or 再読み込み |
 | 質問 | `!isLoading && !quizFinished && quizStarted` | 質問文、選択肢ボタン(`answerClass` で色分け)、一つ前に戻る、トップに戻る |
 | 結果 | `quizFinished` | カプ名(背景色=`capColor`)、画像(`resultImageError` でなければ)、おすすめポイント/コンテンツ、`<details>` あなたの回答、ポスト、全カプ一覧、もう一度 |
 
