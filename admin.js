@@ -5,6 +5,12 @@ const CAPTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj_
 const SAVE_SETTINGS_KEY = "ryoukeChartAdminSave_v1";
 const DRAFT_KEY = "ryoukeChartAdminDraft_v1";
 const STANDARD_ANSWERS = ["はい", "いいえ", "どちらともいえない"];
+const INVERT_KEY = "ryoukeChartAdminAutoInvert_v1";
+const OFF_VALUES = ["off", "0", "false", "無効", "オフ"]; // app.js と同じ
+// 回答ボタンの標準の色（styles.css の --yes / --no / --neutral と、その他=--primary）
+const DEFAULT_BUTTON_COLORS = { "はい": "#2fa86b", "いいえ": "#e5534b", "どちらともいえない": "#8e97ab" };
+const DEFAULT_OTHER_BUTTON_COLOR = "#4a6ed9";
+const COLOR_PATTERN = /^#[0-9a-f]{3,8}$/i;
 
 const FETCH_TIMEOUT_MS = 10000;
 
@@ -67,19 +73,32 @@ function parseCaptionRows(allRows) {
 
 // 質問シート → questions 配列
 function parseQuestionCsv(text, types) { return parseQuestionRows(parseCsv(text), types); }
+// 見出しに「有効」（質問の1行目に ON/OFF）と「ボタン色」（回答ごと）の列があれば読む。無くてもよい
 function parseQuestionRows(allRows, types) {
     const [header, ...rows] = allRows;
     const codeByName = Object.fromEntries(Object.entries(types).map(([c, n]) => [n, c]));
-    const columnCodes = header.slice(2).map(n => codeByName[n.trim()] || (types[n.trim()] ? n.trim() : null));
+    const enabledColumn = header.findIndex((n, i) => i >= 2 && n.trim() === "有効");
+    const colorColumn = header.findIndex((n, i) => i >= 2 && n.trim() === "ボタン色");
+    const typeColumns = [];
+    header.forEach((n, index) => {
+        if (index < 2 || index === enabledColumn || index === colorColumn) return;
+        const code = codeByName[n.trim()] || (types[n.trim()] ? n.trim() : null);
+        if (code) typeColumns.push({ code, index });
+    });
     const questions = [];
     rows.forEach(cells => {
         const q = (cells[0] || "").trim();
         const answer = (cells[1] || "").trim();
-        if (q) questions.push({ question: q, options: [] });
+        if (q) {
+            const enabledCell = enabledColumn >= 0 ? (cells[enabledColumn] || "").trim().toLowerCase() : "";
+            questions.push({ question: q, enabled: !OFF_VALUES.includes(enabledCell), options: [] });
+        }
         if (!answer || !questions.length) return;
+        const colorCell = colorColumn >= 0 ? (cells[colorColumn] || "").trim() : "";
         questions[questions.length - 1].options.push({
             answer,
-            includedTypes: columnCodes.filter((c, i) => c && (cells[i + 2] || "").trim() === "1"),
+            includedTypes: typeColumns.filter(({ index }) => (cells[index] || "").trim() === "1").map(({ code }) => code),
+            color: COLOR_PATTERN.test(colorCell) ? colorCell : "",
         });
     });
     return questions.filter(q => q.options.length);
@@ -207,6 +226,7 @@ Vue.createApp({
             probTimer: null,
             sortByProb: false,
             onlyUnset: false,
+            autoInvert: false, // 「はい」を切り替えたら「いいえ」を自動で反転する
             saving: false,
         };
     },
@@ -224,6 +244,7 @@ Vue.createApp({
             return this.questions.map((q, index) => ({ q, index }))
                 .filter(item => !this.onlyUnset || !item.q.options.some(o => o.includedTypes.includes(code)));
         },
+        enabledCount() { return this.questions.filter(q => q.enabled !== false).length; },
         onCount() { return this.questions.reduce((s, q) => s + q.options.filter(o => o.includedTypes.includes(this.selectedCode)).length, 0); },
         totalOptions() { return this.questions.reduce((s, q) => s + q.options.length, 0); },
         filteredQuestions() {
@@ -234,6 +255,7 @@ Vue.createApp({
         currentQ() { return this.questions[this.selectedQ] || null; },
         allWarnings() {
             const list = [];
+            if (this.questions.length && !this.questions.some(q => q.enabled !== false)) list.push("有効な質問が1つもありません（サイトは予備データを表示します）");
             this.questions.forEach((q, i) => this.questionWarnings(q).forEach(w => list.push(`質問${i + 1}「${q.question.slice(0, 20)}」: ${w}`)));
             const seen = {};
             this.typeCodes.forEach(code => {
@@ -254,9 +276,9 @@ Vue.createApp({
         },
         captionTsv() { return toTsv(this.captionRows); },
         questionRows() {
-            const rows = [["質問テキスト", "回答", ...this.typeCodes.map(c => this.types[c])]];
+            const rows = [["質問テキスト", "回答", "有効", "ボタン色", ...this.typeCodes.map(c => this.types[c])]];
             this.questions.forEach(q => q.options.forEach((opt, i) => {
-                rows.push([i === 0 ? q.question : "", opt.answer,
+                rows.push([i === 0 ? q.question : "", opt.answer, i === 0 ? (q.enabled === false ? "OFF" : "ON") : "", opt.color || "",
                     ...this.typeCodes.map(c => (opt.includedTypes.includes(c) ? "1" : ""))]);
             }));
             return rows;
@@ -277,6 +299,7 @@ Vue.createApp({
     async mounted() {
         window.addEventListener("beforeunload", e => { if (this.dirty) { e.preventDefault(); e.returnValue = ""; } });
         // 記憶してあるログイン情報があれば、自動でログインを試す
+        try { this.autoInvert = localStorage.getItem(INVERT_KEY) === "1"; } catch (e) { /* noop */ }
         try {
             const s = JSON.parse(localStorage.getItem(SAVE_SETTINGS_KEY) || "{}");
             if (!this.configuredUrl) this.saveUrl = s.url || "";
@@ -329,10 +352,12 @@ Vue.createApp({
         },
         // 画面が固まらないよう、少しずつ計算する
         async runProb() {
-            if (!this.questions.length || !this.typeCodes.length) return;
+            // OFF の質問は出題されないので、シミュレーションからも外す
+            const activeQuestions = this.questions.filter(q => q.enabled !== false);
+            if (!activeQuestions.length || !this.typeCodes.length) { this.probs = null; this.probStatus = ""; return; }
             const token = ++this.probToken;
             const RUNS = 20000, CHUNK = 500;
-            const sim = createSimulator(this.typeCodes, JSON.parse(JSON.stringify(this.questions)), this.probMode);
+            const sim = createSimulator(this.typeCodes, JSON.parse(JSON.stringify(activeQuestions)), this.probMode);
             while (sim.done < RUNS) {
                 sim.step(CHUNK);
                 this.probStatus = `計算中... ${Math.round(sim.done / RUNS * 100)}%`;
@@ -360,6 +385,8 @@ Vue.createApp({
             this.baseFingerprint = baseFingerprint || "";
             this.types = types;
             this.captions = captions;
+            // 古い下書きにも enabled / color を持たせる
+            questions.forEach(q => { q.enabled = q.enabled !== false; q.options.forEach(o => { o.color = o.color || ""; }); });
             this.questions = questions;
             this.typeCodes.forEach(c => { if (!this.captions[c]) this.captions[c] = emptyCaption(); });
             this.selectedCode = this.typeCodes[0] || null;
@@ -451,7 +478,7 @@ Vue.createApp({
         },
         // ---- 質問 ----
         addQuestion() {
-            this.questions.push({ question: "", options: STANDARD_ANSWERS.map(answer => ({ answer, includedTypes: answer === "どちらともいえない" ? [...this.typeCodes] : [] })) });
+            this.questions.push({ question: "", enabled: true, options: STANDARD_ANSWERS.map(answer => ({ answer, color: "", includedTypes: answer === "どちらともいえない" ? [...this.typeCodes] : [] })) });
             this.selectedQ = this.questions.length - 1;
             this.qsearch = "";
             this.touch();
@@ -470,22 +497,46 @@ Vue.createApp({
             this.touch();
         },
         addOption(answer) {
-            this.currentQ.options.push({ answer, includedTypes: [] });
+            this.currentQ.options.push({ answer, color: "", includedTypes: [] });
             this.touch();
         },
         addStandardOptions() {
             const have = this.currentQ.options.map(o => o.answer);
             STANDARD_ANSWERS.filter(a => !have.includes(a)).forEach(answer =>
-                this.currentQ.options.push({ answer, includedTypes: answer === "どちらともいえない" ? [...this.typeCodes] : [] }));
+                this.currentQ.options.push({ answer, color: "", includedTypes: answer === "どちらともいえない" ? [...this.typeCodes] : [] }));
             this.touch();
         },
         removeOption(i) { this.currentQ.options.splice(i, 1); this.touch(); },
         setAll(opt, on) { opt.includedTypes = on ? [...this.typeCodes] : []; this.touch(); },
-        toggle(opt, code) {
+        // 回答の ON/OFF を切り替える。q を渡し、自動反転がONなら「はい」⇔「いいえ」の相手側を逆の状態にする
+        toggle(opt, code, q) {
             const i = opt.includedTypes.indexOf(code);
             if (i >= 0) opt.includedTypes.splice(i, 1); else opt.includedTypes.push(code);
+            const pair = { "はい": "いいえ", "いいえ": "はい" }[opt.answer];
+            if (this.autoInvert && q && pair) {
+                const other = q.options.find(o => o.answer === pair);
+                if (other) this.setIncluded(other, code, i < 0 ? false : true);
+            }
             this.touch();
         },
+        setIncluded(opt, code, on) {
+            const i = opt.includedTypes.indexOf(code);
+            if (on && i < 0) opt.includedTypes.push(code);
+            if (!on && i >= 0) opt.includedTypes.splice(i, 1);
+        },
+        saveAutoInvert() { try { localStorage.setItem(INVERT_KEY, this.autoInvert ? "1" : "0"); } catch (e) { /* noop */ } },
+        // 「いいえ」を「はい」の反転（はいで残らないカプ全部）にそろえる
+        invertNoFromYes(q) {
+            const yes = q.options.find(o => o.answer === "はい");
+            const no = q.options.find(o => o.answer === "いいえ");
+            if (!yes || !no) { alert("この質問には「はい」と「いいえ」の両方が必要です"); return; }
+            no.includedTypes = this.typeCodes.filter(c => !yes.includedTypes.includes(c));
+            this.touch();
+        },
+        toggleQuestion(q) { q.enabled = q.enabled === false; this.touch(); },
+        defaultButtonColor(answer) { return DEFAULT_BUTTON_COLORS[answer] || DEFAULT_OTHER_BUTTON_COLOR; },
+        optionColorValue(opt) { return /^#[0-9a-f]{6}$/i.test(opt.color || "") ? opt.color : this.defaultButtonColor(opt.answer); },
+        setOptionColor(opt, value) { opt.color = value; this.touch(); },
         questionWarnings(q) {
             const w = [];
             if (!q.question.trim()) w.push("質問文が空です");

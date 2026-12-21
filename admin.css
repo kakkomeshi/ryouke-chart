@@ -65,3 +65,10 @@ label small { font-weight: 400; color: var(--muted); margin-left: 6px; }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .chip { padding: 4px 12px; border-radius: 999px; border: 1px solid #cdd4ee; background: #f4f5fa; color: #888; font: inherit; font-size: .8rem; cursor: pointer; }
 .chip.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+.list li.off { opacity: .55; }
+.q-switch { display: inline-flex; align-items: center; gap: 2px; margin: 0 6px 0 0; font-size: .7rem; font-weight: 700; color: var(--primary); }
+.list li.off .q-switch { color: var(--danger); }
+.q-enabled { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; font-weight: 700; }
+.button-color { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.button-color .color-text { width: 150px; }
+.answer-preview { display: inline-block; padding: 4px 16px; border-radius: 999px; color: #fff; font-weight: 700; font-size: .8rem; text-shadow: 0 0 2px rgba(0,0,0,.35); }

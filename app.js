@@ -5,7 +5,7 @@ const QUESTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj
 const CAPTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj_-kHbTmRYcnDk3fjZdM0qpC7jNzXHKw4NRujWf_4DSM5LKXa6VyQ3-ZQK52IgM29zi3A-cN-7/pub?gid=1415169452&single=true&output=csv";
 
 // sessionStorage のキー（データ形式を変えたら version を上げる）
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 // キャッシュの有効期間（ミリ秒）。シートを編集したら、この時間がたてば反映される
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const CACHE_KEYS = ["questionData", "captionData", "typeData"];
@@ -89,19 +89,25 @@ function parseCsv(text) {
 }
 
 // 質問シートのCSVを questions 配列に変換する
-// 1行目: 質問テキスト, 回答, カプ名...
+// 1行目: 質問テキスト, 回答, [有効], [ボタン色], カプ名...
 // 質問テキストがある行から新しい質問、空の行は直前の質問の選択肢。1 のカプがその回答に含まれる
+// 「有効」列(質問の1行目に書く。OFF/0/FALSE/無効 でその質問を出さない。空欄=ON)と「ボタン色」列(回答ごと。#rrggbb)は任意
+const OFF_VALUES = ["off", "0", "false", "無効", "オフ"];
 function parseQuestionCsv(text, types) {
     const [header, ...rows] = parseCsv(text);
     const codeByName = Object.assign(Object.create(null), Object.fromEntries(Object.entries(types).map(([code, name]) => [name, code])));
 
-    const columnCodes = header.slice(2).map(name => {
+    const enabledColumn = header.findIndex((name, i) => i >= 2 && name.trim() === "有効");
+    const colorColumn = header.findIndex((name, i) => i >= 2 && name.trim() === "ボタン色");
+    const typeColumns = []; // { code, index }
+    header.forEach((name, index) => {
+        if (index < 2 || index === enabledColumn || index === colorColumn) return;
         const trimmed = name.trim();
         const code = codeByName[trimmed] || (hasOwn(types, trimmed) ? trimmed : null);
         if (trimmed && !code) {
             console.warn(`質問シートの列「${trimmed}」が code.json にありません`);
         }
-        return code;
+        if (code) typeColumns.push({ code, index });
     });
 
     const questions = [];
@@ -110,12 +116,14 @@ function parseQuestionCsv(text, types) {
         const answer = (cells[1] || "").trim();
 
         if (questionText) {
-            questions.push({ question: questionText, options: [] });
+            const enabledCell = enabledColumn >= 0 ? (cells[enabledColumn] || "").trim().toLowerCase() : "";
+            questions.push({ question: questionText, enabled: !OFF_VALUES.includes(enabledCell), options: [] });
         }
         if (!answer || questions.length === 0) return;
 
-        const includedTypes = columnCodes.filter((code, i) => code && (cells[i + 2] || "").trim() === "1");
-        questions[questions.length - 1].options.push({ answer, includedTypes });
+        const includedTypes = typeColumns.filter(({ index }) => (cells[index] || "").trim() === "1").map(({ code }) => code);
+        const colorCell = colorColumn >= 0 ? (cells[colorColumn] || "").trim() : "";
+        questions[questions.length - 1].options.push({ answer, includedTypes, color: COLOR_PATTERN.test(colorCell) ? colorCell : "" });
     });
 
     const valid = questions.filter(question => question.options.length > 0);
@@ -269,6 +277,15 @@ function imageEdgeColor(img) {
     return `#${hex(best.r)}${hex(best.g)}${hex(best.b)}`;
 }
 
+// 背景色に対して読みやすい文字色（明るい背景は濃い文字、暗い背景は白）
+function readableTextColor(color) {
+    let hex = color.slice(1);
+    if (hex.length < 6) hex = hex.slice(0, 3).split("").map(c => c + c).join("");
+    const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
+    const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return luminance > 0.6 ? "#2b2b2b" : "#ffffff";
+}
+
 const app = Vue.createApp({
     data() {
         return {
@@ -328,6 +345,7 @@ const app = Vue.createApp({
                 .map(history => ({
                     question: this.questions[history.questIndex].question,
                     answer: history.answered.answer,
+                    color: history.answered.color || "",
                 }));
         },
         resultCaption() {
@@ -411,7 +429,10 @@ const app = Vue.createApp({
                     },
                     "captions.json", "captions"),
             ]);
-            return [questions, captions, types];
+            // 「有効」がOFFの質問は出さない（フォールバックJSONの enabled:false も同様）
+            const activeQuestions = questions.filter(question => question.enabled !== false);
+            if (activeQuestions.length === 0) throw new Error("有効な質問がありません");
+            return [activeQuestions, captions, types];
         },
         retryLoad() {
             CACHE_KEYS.forEach(key => {
@@ -511,11 +532,17 @@ const app = Vue.createApp({
 
         // ---- 回答 ----
         // 回答ボタン・回答履歴の色分け用クラス
-        answerClass(answer) {
+        // ボタン色を指定された回答は、色を直接指定する（未指定=従来の色）
+        answerClass(answer, color) {
+            if (color && COLOR_PATTERN.test(color)) return "answer-custom";
             if (answer === "はい") return "answer-yes";
             if (answer === "いいえ") return "answer-no";
             if (NEUTRAL_ANSWERS.includes(answer)) return "answer-neutral";
             return "answer-other";
+        },
+        answerStyle(color) {
+            if (!color || !COLOR_PATTERN.test(color)) return null;
+            return { "--answer-color": color, "--answer-text": readableTextColor(color) };
         },
         // 連打防止：ロック中なら false を返す。ロックできたら true
         acquireTapLock() {

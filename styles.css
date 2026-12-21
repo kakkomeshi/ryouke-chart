@@ -411,6 +411,12 @@ button.answer-neutral {
   background-color: var(--neutral);
 }
 
+/* 管理画面で「ボタン色」を指定した回答（色と文字色は index.html から --answer-color / --answer-text で渡す） */
+button.answer-custom {
+  background-color: var(--answer-color);
+  color: var(--answer-text, #ffffff);
+}
+
 @media (hover: hover) {
   button.answer-yes:hover {
     background-color: var(--yes-hover);
@@ -422,6 +428,11 @@ button.answer-neutral {
 
   button.answer-neutral:hover {
     background-color: var(--neutral-hover);
+  }
+
+  button.answer-custom:hover {
+    background-color: var(--answer-color);
+    filter: brightness(0.92);
   }
 }
 
@@ -477,4 +488,9 @@ button.answer-neutral {
 
 .history-answer.answer-neutral {
   background-color: var(--neutral);
+}
+
+.history-answer.answer-custom {
+  background-color: var(--answer-color);
+  color: var(--answer-text, #ffffff);
 }

@@ -41,8 +41,12 @@
 
 ### 3.2 質問CSV(`parseQuestionCsv`)
 - 1行目ヘッダ。列: `質問テキスト, 回答, カプ名...`。3列目以降のヘッダはカプ名(または code)で、`code.json`/types と突き合わせる(未知の列は `console.warn` して無視)。
+- 任意列(見出し名で判定。位置は3列目以降ならどこでも可。無くても動く): **`有効`**(質問の1行目。`OFF/0/FALSE/無効/オフ` でその質問を出さない。空欄・ON=出す)、**`ボタン色`**(回答ごと。`#rrggbb` 等。空欄=標準色。不正値は空扱い)。管理画面は `質問テキスト, 回答, 有効, ボタン色, カプ名...` の順で書き出す。
 - 質問テキストがある行で新しい質問開始、空欄行は直前の質問の選択肢。セルが `1` のカプが、その回答で**残る**カプ(`includedTypes`)。
 - 回答テキストは `はい / いいえ / どちらともいえない`。選択肢ゼロの質問は捨てる。
+
+- OFF の質問は `fetchAllData` で除外(`question.json` の `enabled:false` も同様)。有効な質問が0なら例外→フォールバックJSON。パース結果は `{question, enabled, options:[{answer, includedTypes, color}]}`。
+- ボタン色: `answerClass(answer, color)` が色指定ありなら `answer-custom`、`answerStyle(color)` が `--answer-color` / `--answer-text`(明度で白/濃色を自動選択)を渡す。結果画面の「あなたの回答」も同じ色。
 
 ### 3.3 キャプションCSV(`parseCaptionCsv`)
 列: `カップリング名, code, caption, recommendscene, bgColor, data`(列名は大文字小文字無視)。
@@ -62,6 +66,8 @@
 5. `goBack`: 履歴をpopし、直前の `excludedTypes` を `remainingTypes` に復元。
 6. 連打防止: `acquireTapLock`(`TAP_LOCK_MS`=400ms)。回答・戻るで使用。
 7. `backToTop`: 途中離脱は confirm。`resetQuiz` で全状態初期化。
+
+管理画面(`admin.js`): 質問タブの一覧で質問ごとに ON/OFF(`toggleQuestion`)、回答ごとに「ボタンの色」(空=標準)。回答設定(`toggle(opt, code, q)`)は「はい⇔いいえ自動反転」(`autoInvert`、localStorage `ryoukeChartAdminAutoInvert_v1`、既定OFF)と「いいえを『はい』の反転にそろえる」(`invertNoFromYes`)を持つ。出現確率シミュレーションは OFF の質問を除外する。GAS(`sheet-save.gs`)は先頭2列の見出ししか検証しないので再デプロイ不要。
 
 調整用の定数(`app.js` 冒頭): `CACHE_VERSION`(データ形式を変えたら上げる)、`CACHE_TTL_MS`、`TAP_LOCK_MS`、`NEUTRAL_ANSWERS`、`CANDIDATE_POOL_SIZE`。
 
