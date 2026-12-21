@@ -2,6 +2,7 @@
 // ※ シートのURLとCSVの形式は app.js と同じものを使う（app.js を変えたらここも合わせる）
 const QUESTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj_-kHbTmRYcnDk3fjZdM0qpC7jNzXHKw4NRujWf_4DSM5LKXa6VyQ3-ZQK52IgM29zi3A-cN-7/pub?gid=2056857271&single=true&output=csv";
 const CAPTION_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRGkIj_-kHbTmRYcnDk3fjZdM0qpC7jNzXHKw4NRujWf_4DSM5LKXa6VyQ3-ZQK52IgM29zi3A-cN-7/pub?gid=1415169452&single=true&output=csv";
+const SAVE_SETTINGS_KEY = "ryoukeChartAdminSave_v1";
 const DRAFT_KEY = "ryoukeChartAdminDraft_v1";
 const STANDARD_ANSWERS = ["はい", "いいえ", "どちらともいえない"];
 
@@ -103,6 +104,9 @@ Vue.createApp({
             search: "",
             qsearch: "",
             imgMissing: {},
+            saveUrl: "",
+            savePassword: "",
+            saving: false,
         };
     },
     computed: {
@@ -126,22 +130,24 @@ Vue.createApp({
             });
             return list;
         },
-        captionTsv() {
+        captionRows() {
             const rows = [["カップリング名", "code", "caption", "recommendscene", "bgColor", "data"]];
             this.typeCodes.forEach(code => {
                 const c = this.captions[code] || emptyCaption();
                 rows.push([this.types[code], code, c.caption, c.recommendStory, c.bgColor, c.data]);
             });
-            return toTsv(rows);
+            return rows;
         },
-        questionTsv() {
+        captionTsv() { return toTsv(this.captionRows); },
+        questionRows() {
             const rows = [["質問テキスト", "回答", ...this.typeCodes.map(c => this.types[c])]];
             this.questions.forEach(q => q.options.forEach((opt, i) => {
                 rows.push([i === 0 ? q.question : "", opt.answer,
                     ...this.typeCodes.map(c => (opt.includedTypes.includes(c) ? "1" : ""))]);
             }));
-            return toTsv(rows);
+            return rows;
         },
+        questionTsv() { return toTsv(this.questionRows); },
         captionsJson() {
             const out = {};
             this.typeCodes.forEach(code => { const c = this.captions[code] || emptyCaption();
@@ -156,6 +162,11 @@ Vue.createApp({
     },
     async mounted() {
         window.addEventListener("beforeunload", e => { if (this.dirty) { e.preventDefault(); e.returnValue = ""; } });
+        try {
+            const s = JSON.parse(localStorage.getItem(SAVE_SETTINGS_KEY) || "{}");
+            this.saveUrl = s.url || "";
+            this.savePassword = s.password || "";
+        } catch (e) { /* noop */ }
         const draft = this.readDraft();
         if (draft) {
             this.applyData(draft);
@@ -290,6 +301,32 @@ Vue.createApp({
                 else if (!o.includedTypes.length) w.push(`「${o.answer}」に残るカプが1つもありません（選ぶと候補が0になります）`);
             });
             return w;
+        },
+        // ---- シートに直接保存（Google Apps Script 経由） ----
+        saveSettings() {
+            try { localStorage.setItem(SAVE_SETTINGS_KEY, JSON.stringify({ url: this.saveUrl.trim(), password: this.savePassword })); } catch (e) { /* noop */ }
+        },
+        async saveToSheet() {
+            if (this.allWarnings.length && !confirm("確認事項の警告があります。このまま保存しますか？")) return;
+            if (!confirm("キャプションシートと質問シートの全体を置き換えて保存します。よろしいですか？")) return;
+            this.saving = true;
+            try {
+                const body = JSON.stringify({
+                    password: this.savePassword,
+                    captions: this.captionRows,
+                    questions: this.questionRows,
+                });
+                // Apps Script は text/plain で送ると事前確認（プリフライト）なしで受け取れる
+                const response = await fetch(this.saveUrl.trim(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body });
+                const result = await response.json();
+                if (!result.ok) throw new Error(result.error || "保存に失敗しました");
+                this.dirty = false;
+                this.clearDraft();
+                this.setStatus("ok", "シートに保存しました。サイトへの反映は、シートの公開CSVの更新のため数分かかることがあります。");
+            } catch (error) {
+                this.setStatus("error", "保存できませんでした: " + error.message + "（URL・合言葉・スクリプトの設置を確認してください）");
+            }
+            this.saving = false;
         },
         // ---- 書き出し ----
         async copy(text, label) {
