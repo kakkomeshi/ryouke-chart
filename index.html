@@ -87,7 +87,7 @@
                     <p> ローディングが終わらない場合は、<br>ブラウザのキャッシュを消して再度読み込んでみてください。</p>
                 </div>
                 <button @click="startQuiz" class="start-button">診断スタート</button>
-                <button v-if="!isLoading" @click="openTypeList" class="button list-button">全カプ一覧を見る</button>
+                <button @click="openTypeList" class="button list-button" :disabled="isLoading">全カプ一覧を見る</button>
             </div>
         </div>
         <!-- ローディング画面 -->

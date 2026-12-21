@@ -256,8 +256,13 @@ button.list-button {
   box-shadow: none;
 }
 
+button.list-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 @media (hover: hover) {
-  button.list-button:hover {
+  button.list-button:not(:disabled):hover {
     background-color: #e2e8ff;
   }
 }
