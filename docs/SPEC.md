@@ -68,6 +68,7 @@
 7. `backToTop`: 途中離脱は confirm。`resetQuiz` で全状態初期化。
 
 管理画面(`admin.js`): 質問タブの一覧で質問ごとに ON/OFF(`toggleQuestion`)、回答ごとに「ボタンの色」(空=標準)。回答設定(`toggle(opt, code, q)`)は「はい⇔いいえ自動反転」(`autoInvert`、localStorage `ryoukeChartAdminAutoInvert_v1`、既定OFF)と「いいえを『はい』の反転にそろえる」(`invertNoFromYes`)を持つ。出現確率シミュレーションは OFF の質問を除外する。GAS(`sheet-save.gs`)は先頭2列の見出ししか検証しないので再デプロイ不要。
+画像アップロード: カプ編集のプレビュー下のファイル選択(`uploadImage`)→ GAS の `action:"uploadImage"`(`code` は `^[A-Z]{3}$`、PNGマジック確認、1.5MBまで)→ GitHub Contents API で `img/コード.png` を `main` にコミット(→ Pages/FTPで公開)。トークンはGASのスクリプトプロパティ `GITHUB_TOKEN`(Contents: Read and write の fine-grained、対象は本リポジトリのみ。リポジトリには書かない)。GASを変えたので再デプロイが必要。
 
 調整用の定数(`app.js` 冒頭): `CACHE_VERSION`(データ形式を変えたら上げる)、`CACHE_TTL_MS`、`TAP_LOCK_MS`、`NEUTRAL_ANSWERS`、`CANDIDATE_POOL_SIZE`。
 
@@ -113,6 +114,7 @@
 ## 8.5 セキュリティ・保全の方針
 
 - `index.html` / `admin.html` に CSP の meta(`'unsafe-eval'` は Vue のブラウザ内テンプレートコンパイルに必要)。外部スクリプトを足す場合は CSP も更新する。
+- 画像アップロードはGASの合言葉認証の後でのみ動き、コード・PNG形式・サイズを検証する。GitHubトークンは最小権限で、GAS外に出さない。
 - 管理画面の合言葉はGAS側(`ADMIN_PASSWORD`)で照合。失敗10回で15分ロック、定数時間比較。localStorage への記憶は既定OFF。
 - GAS の保存: 見出し検証・サイズ上限、2シート分のバックアップ(10世代・非表示)を先に取ってから上書き、読み込み時の指紋(`baseFingerprint`)と一致しなければ拒否、書式を `@` にして数式化を防ぐ。`action:"load"` で最新シートを返す(公開CSVは遅れるため)。
 - GAS を変えたら README の手順で再デプロイ。古いGASでも管理画面は動く(読み込みは公開CSV、競合検知なし)。
