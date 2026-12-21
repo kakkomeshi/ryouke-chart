@@ -72,7 +72,7 @@
 
         <template v-else>
         <!-- 診断の説明画面 -->
-        <div v-if="!quizStarted" class="intro-screen">
+        <div v-if="!quizStarted && !isLoading" class="intro-screen">
             <div class="content-box">
                 <h2>おすすめリョ受けカプ診断（β版）</h2>
                 <p>あなたにぴったりのリョ受けカプを診断します！</p>
@@ -87,11 +87,11 @@
                     <p> ローディングが終わらない場合は、<br>ブラウザのキャッシュを消して再度読み込んでみてください。</p>
                 </div>
                 <button @click="startQuiz" class="start-button">診断スタート</button>
-                <button v-if="!isLoading" @click="openTypeList" class="button list-button">全カプ一覧を見る</button>
+                <button @click="openTypeList" class="button list-button">全カプ一覧を見る</button>
             </div>
         </div>
         <!-- ローディング画面 -->
-        <div v-if="isLoading && quizStarted" class="intro-screen">
+        <div v-if="isLoading" class="intro-screen">
             <div v-if="loadError" class="content-box">
                 <p>データの読み込みに失敗しました。<br>通信環境を確認して、もう一度お試しください。</p>
                 <button @click="retryLoad" class="button">再読み込み</button>
