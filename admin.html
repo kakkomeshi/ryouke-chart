@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" href="favicon.png" type="image/png">
+    <title>管理画面｜おすすめリョ受けカプ診断チャート</title>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.5.47/dist/vue.global.prod.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="admin.css?v=20261221a">
+</head>
+
+<body>
+    <div id="admin" v-cloak>
+        <header class="admin-header">
+            <h1>管理画面</h1>
+            <p class="admin-note">
+                ここで編集した内容は、このブラウザ内に自動で下書き保存されます。サイトに反映するには、
+                「書き出し」タブでコピーした内容を<b>Googleスプレッドシートに貼り付けて</b>ください。
+            </p>
+            <nav class="tabs">
+                <button :class="{ active: tab === 'captions' }" @click="tab = 'captions'">キャプション・おすすめ</button>
+                <button :class="{ active: tab === 'questions' }" @click="tab = 'questions'">質問</button>
+                <button :class="{ active: tab === 'export' }" @click="tab = 'export'">
+                    書き出し<span v-if="dirty" class="dot" title="未書き出しの変更があります"></span>
+                </button>
+            </nav>
+        </header>
+
+        <p v-if="status" class="status" :class="status.type">{{ status.text }}</p>
+        <p v-if="loading" class="loading">読み込み中...</p>
+
+        <main v-else>
+            <!-- ===== キャプション ===== -->
+            <section v-if="tab === 'captions'" class="panel two-col">
+                <aside class="list">
+                    <input class="search" v-model="search" placeholder="カプ名・コードで検索">
+                    <ul>
+                        <li v-for="t in filteredTypes" :key="t.code" :class="{ active: t.code === selectedCode }"
+                            @click="selectedCode = t.code">
+                            <span class="swatch" :style="{ background: colorOf(t.code) }"></span>
+                            {{ t.name }} <small>{{ t.code }}</small>
+                            <span v-if="!captions[t.code] || !captions[t.code].caption" class="warn" title="おすすめポイントが空です">!</span>
+                        </li>
+                    </ul>
+                    <button class="btn" @click="addType">＋ 新しいカプを追加</button>
+                </aside>
+
+                <div class="editor" v-if="current">
+                    <div class="row">
+                        <label>カプ名
+                            <input v-model="types[selectedCode]" @input="touch">
+                        </label>
+                        <label>コード（変更不可）
+                            <input :value="selectedCode" disabled>
+                        </label>
+                    </div>
+                    <label>おすすめポイント（caption）
+                        <textarea rows="6" v-model="current.caption" @input="touch"></textarea>
+                        <small>{{ current.caption.length }}文字</small>
+                    </label>
+                    <label>おすすめコンテンツ（recommendscene）<small>1行に1作品</small>
+                        <textarea rows="6" v-model="current.recommendStory" @input="touch"></textarea>
+                    </label>
+                    <div class="row">
+                        <label>背景色（bgColor）<small>画像がないときの予備の色</small>
+                            <span class="color-row">
+                                <input type="color" :value="colorValue(current.bgColor)" @input="current.bgColor = $event.target.value; touch()">
+                                <input v-model="current.bgColor" @input="touch" placeholder="#4a90d9">
+                            </span>
+                        </label>
+                        <label>data（予備欄）
+                            <input v-model="current.data" @input="touch">
+                        </label>
+                    </div>
+
+                    <div class="preview">
+                        <p class="preview-title">プレビュー</p>
+                        <p class="resultCaplingText" :style="{ backgroundColor: colorOf(selectedCode) }">{{ types[selectedCode] }}</p>
+                        <img v-if="!imgMissing[selectedCode]" class="thumb" :src="'img/' + selectedCode + '.png'"
+                            @error="imgMissing[selectedCode] = true" :alt="types[selectedCode]">
+                        <p v-else class="muted">img/{{ selectedCode }}.png がありません（No Image と表示されます）</p>
+                        <div v-if="current.caption" class="info-box">
+                            <p class="info-label">おすすめポイント</p>
+                            <p>{{ current.caption }}</p>
+                        </div>
+                        <div v-if="current.recommendStory" class="info-box">
+                            <p class="info-label">おすすめコンテンツ</p>
+                            <p class="multiline">{{ current.recommendStory }}</p>
+                        </div>
+                    </div>
+                    <button class="btn danger" @click="removeType">このカプを削除</button>
+                </div>
+            </section>
+
+            <!-- ===== 質問 ===== -->
+            <section v-if="tab === 'questions'" class="panel two-col">
+                <aside class="list">
+                    <input class="search" v-model="qsearch" placeholder="質問を検索">
+                    <ul>
+                        <li v-for="item in filteredQuestions" :key="item.index"
+                            :class="{ active: item.index === selectedQ }" @click="selectedQ = item.index">
+                            <b>{{ item.index + 1 }}.</b> {{ item.q.question || '（空の質問）' }}
+                        </li>
+                    </ul>
+                    <button class="btn" @click="addQuestion">＋ 質問を追加</button>
+                </aside>
+
+                <div class="editor" v-if="currentQ">
+                    <label>質問文
+                        <textarea rows="3" v-model="currentQ.question" @input="touch"></textarea>
+                    </label>
+                    <div class="row actions">
+                        <button class="btn small" :disabled="selectedQ === 0" @click="moveQuestion(-1)">↑ 上へ</button>
+                        <button class="btn small" :disabled="selectedQ === questions.length - 1" @click="moveQuestion(1)">↓ 下へ</button>
+                        <button class="btn small danger" @click="removeQuestion">この質問を削除</button>
+                    </div>
+
+                    <div v-for="(opt, oi) in currentQ.options" :key="oi" class="option-card">
+                        <div class="option-head">
+                            <input v-model="opt.answer" @input="touch" placeholder="回答（はい など）">
+                            <span class="count">{{ opt.includedTypes.length }} / {{ typeCodes.length }} カプ</span>
+                            <button class="btn small" @click="setAll(opt, true)">全選択</button>
+                            <button class="btn small" @click="setAll(opt, false)">全解除</button>
+                            <button class="btn small danger" @click="removeOption(oi)">削除</button>
+                        </div>
+                        <p class="hint">この回答を選んだときに<b>残すカプ</b>にチェックします。</p>
+                        <div class="check-grid">
+                            <label v-for="code in typeCodes" :key="code" class="check">
+                                <input type="checkbox" :checked="opt.includedTypes.includes(code)"
+                                    @change="toggle(opt, code)">
+                                {{ types[code] }}
+                            </label>
+                        </div>
+                    </div>
+                    <div class="row actions">
+                        <button class="btn" @click="addOption('')">＋ 回答を追加</button>
+                        <button class="btn" @click="addStandardOptions">＋ はい／いいえ／どちらともいえない を追加</button>
+                    </div>
+                    <p v-if="questionWarnings(currentQ).length" class="warn-text">
+                        <span v-for="w in questionWarnings(currentQ)">⚠ {{ w }}<br></span>
+                    </p>
+                </div>
+            </section>
+
+            <!-- ===== 書き出し ===== -->
+            <section v-if="tab === 'export'" class="panel">
+                <p>それぞれ「コピー」を押して、スプレッドシートの<b>A1セル</b>を選んで貼り付けてください（シート全体を置き換えます。貼り付ける前に元のシートをバックアップしておくと安心です）。</p>
+
+                <div v-if="allWarnings.length" class="warn-box">
+                    <p><b>確認してください</b></p>
+                    <ul><li v-for="w in allWarnings">{{ w }}</li></ul>
+                </div>
+
+                <div class="export-block">
+                    <h2>① キャプションシート</h2>
+                    <p class="muted">列：カップリング名 / code / caption / recommendscene / bgColor / data</p>
+                    <button class="btn primary" @click="copy(captionTsv, 'キャプションシート')">コピー</button>
+                    <textarea readonly rows="6" :value="captionTsv"></textarea>
+                </div>
+
+                <div class="export-block">
+                    <h2>② 質問シート</h2>
+                    <p class="muted">列：質問テキスト / 回答 / 各カプ名（1 が残すカプ）</p>
+                    <button class="btn primary" @click="copy(questionTsv, '質問シート')">コピー</button>
+                    <textarea readonly rows="6" :value="questionTsv"></textarea>
+                </div>
+
+                <div class="export-block">
+                    <h2>③ 予備のJSON（リポジトリ用）</h2>
+                    <p class="muted">スプレッドシートが読めないときの予備です。ダウンロードして、リポジトリの同名ファイルを置き換えてコミットしてください。</p>
+                    <button class="btn" @click="download('captions.json', captionsJson)">captions.json</button>
+                    <button class="btn" @click="download('question.json', questionsJson)">question.json</button>
+                    <button class="btn" @click="download('code.json', codeJson)">code.json</button>
+                </div>
+
+                <div class="export-block">
+                    <h2>下書きの管理</h2>
+                    <button class="btn" @click="reloadFromSheet">スプレッドシートの内容を読み込み直す（下書きを破棄）</button>
+                </div>
+            </section>
+        </main>
+    </div>
+    <script src="admin.js?v=20261221a"></script>
+</body>
+
+</html>
