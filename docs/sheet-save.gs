@@ -13,6 +13,11 @@ const MAX_FAILURES = 10;
 const LOCK_SECONDS = 15 * 60;
 // バックアップを何世代残すか
 const BACKUP_GENERATIONS = 10;
+// 画像アップロード（管理画面 → img/コード.png をGitHubへコミット）
+// トークンは「スクリプト プロパティ」の GITHUB_TOKEN に入れる（対象リポジトリの Contents: Read and write だけの fine-grained トークン）
+const GITHUB_REPO = "kakkomeshi/ryouke-chart";
+const GITHUB_BRANCH = "main";
+const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
 // 送られるデータの上限（セル数・1セルの文字数）
 const MAX_CELLS = 20000;
 const MAX_CELL_LENGTH = 5000;
@@ -40,6 +45,9 @@ function doPost(e) {
       const read = gid => findSheet(book, gid).getDataRange().getValues().map(row => row.map(v => String(v)));
       return reply({ ok: true, captions: read(CAPTION_GID), questions: read(QUESTION_GID), fingerprint: currentFingerprint() });
     }
+
+    // 画像を img/コード.png としてリポジトリに保存する
+    if (body.action === "uploadImage") return reply(uploadImage(body.code, body.imageBase64));
 
     validate(body.captions, "キャプション");
     validate(body.questions, "質問");
@@ -173,6 +181,32 @@ function writeSheet(book, gid, values) {
   target.setValues(values);
   if (lastRow > values.length) sheet.getRange(values.length + 1, 1, lastRow - values.length, lastColumn).clearContent();
   if (lastColumn > values[0].length) sheet.getRange(1, values[0].length + 1, Math.max(lastRow, values.length), lastColumn - values[0].length).clearContent();
+}
+
+// ---- 画像アップロード ----
+function uploadImage(code, base64) {
+  if (!/^[A-Z]{3}$/.test(String(code || ""))) throw new Error("コードが正しくありません");
+  if (typeof base64 !== "string" || !base64) throw new Error("画像データがありません");
+  const bytes = Utilities.base64Decode(base64);
+  if (bytes.length > MAX_IMAGE_BYTES) throw new Error("画像が大きすぎます（1.5MBまで）");
+  // PNGの先頭8バイトで種類を確認（拡張子の偽装対策）
+  const magic = [137, 80, 78, 71, 13, 10, 26, 10];
+  if (magic.some((b, i) => (bytes[i] & 255) !== b)) throw new Error("PNG画像ではありません");
+  const token = PropertiesService.getScriptProperties().getProperty("GITHUB_TOKEN");
+  if (!token) throw new Error("スクリプトプロパティ GITHUB_TOKEN が設定されていません");
+
+  const url = "https://api.github.com/repos/" + GITHUB_REPO + "/contents/img/" + code + ".png";
+  const headers = { Authorization: "Bearer " + token, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+  // 既存ファイルがあれば上書きのため sha が必要
+  let sha;
+  const existing = UrlFetchApp.fetch(url + "?ref=" + GITHUB_BRANCH, { headers: headers, muteHttpExceptions: true });
+  if (existing.getResponseCode() === 200) sha = JSON.parse(existing.getContentText()).sha;
+  else if (existing.getResponseCode() !== 404) throw new Error("GitHubの確認に失敗しました（" + existing.getResponseCode() + "）");
+  const payload = { message: "管理画面から画像を更新: " + code, content: base64, branch: GITHUB_BRANCH };
+  if (sha) payload.sha = sha;
+  const res = UrlFetchApp.fetch(url, { method: "put", contentType: "application/json", headers: headers, payload: JSON.stringify(payload), muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200 && res.getResponseCode() !== 201) throw new Error("GitHubへの保存に失敗しました（" + res.getResponseCode() + "）");
+  return { ok: true, replaced: !!sha };
 }
 
 function reply(obj) {

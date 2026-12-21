@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="admin.css?v=20261221e">
+    <link rel="stylesheet" href="admin.css?v=20261221f">
 </head>
 
 <body>
@@ -134,6 +134,12 @@
                         <img v-if="!imgMissing[selectedCode]" class="thumb" :src="'img/' + selectedCode + '.png'"
                             @error="imgMissing[selectedCode] = true" :alt="types[selectedCode]">
                         <p v-else class="muted">img/{{ selectedCode }}.png がありません（No Image と表示されます）</p>
+                        <div class="upload-box">
+                            <label>画像をアップロード（PNG・1.5MBまで。img/{{ selectedCode }}.png に保存）
+                                <input type="file" accept="image/png" :disabled="uploading" @change="uploadImage">
+                            </label>
+                            <p class="hint">透過PNG＋外周に縁取りのある画像にしてください。保存には「書き出し」タブの保存先URL・合言葉が必要です。サイトへの反映は数分かかります。</p>
+                        </div>
                         <div v-if="current.caption" class="info-box">
                             <p class="info-label">おすすめポイント</p>
                             <p>{{ current.caption }}</p>
@@ -262,7 +268,7 @@
         </template>
     </div>
     <script src="admin-config.js?v=20261221e"></script>
-    <script src="admin.js?v=20261221e"></script>
+    <script src="admin.js?v=20261221f"></script>
 </body>
 
 </html>

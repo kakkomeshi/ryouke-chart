@@ -72,3 +72,4 @@ label small { font-weight: 400; color: var(--muted); margin-left: 6px; }
 .button-color { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .button-color .color-text { width: 150px; }
 .answer-preview { display: inline-block; padding: 4px 16px; border-radius: 999px; color: #fff; font-weight: 700; font-size: .8rem; text-shadow: 0 0 2px rgba(0,0,0,.35); }
+.upload-box { margin: 10px 0; padding: 10px; border: 1px dashed var(--muted); border-radius: 8px; }

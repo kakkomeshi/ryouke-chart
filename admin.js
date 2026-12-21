@@ -205,6 +205,7 @@ Vue.createApp({
             captions: {},   // code -> { caption, recommendStory, bgColor, data }
             questions: [],
             selectedCode: null,
+            uploading: false,
             selectedQ: 0,
             search: "",
             qsearch: "",
@@ -578,6 +579,35 @@ Vue.createApp({
                 this.setStatus("error", "保存できませんでした: " + error.message + "（URL・合言葉・スクリプトの設置を確認してください）");
             }
             this.saving = false;
+        },
+        // ---- 画像アップロード（GAS経由でリポジトリの img/ に保存） ----
+        async uploadImage(event) {
+            const input = event.target, file = input.files && input.files[0];
+            input.value = "";
+            if (!file) return;
+            const code = this.selectedCode;
+            if (file.type !== "image/png") return this.setStatus("error", "PNG画像を選んでください");
+            if (file.size > 1.5 * 1024 * 1024) return this.setStatus("error", "画像が大きすぎます（1.5MBまで）");
+            if (!this.saveUrl.trim() || !this.savePassword) return this.setStatus("error", "「書き出し」タブで保存先URLと合言葉を入力してから、もう一度アップロードしてください");
+            if (!confirm(`img/${code}.png を差し替えて公開します（元の画像はGitHubの履歴に残ります）。よろしいですか？`)) return;
+            this.uploading = true;
+            try {
+                const dataUrl = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = () => reject(new Error("画像を読み込めませんでした"));
+                    reader.readAsDataURL(file);
+                });
+                const response = await fetch(this.saveUrl.trim(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
+                    body: JSON.stringify({ password: this.savePassword, action: "uploadImage", code, imageBase64: String(dataUrl).split(",")[1] || "" }), signal: AbortSignal.timeout(60000) });
+                const result = await response.json();
+                if (!result.ok) throw new Error(result.error || "アップロードに失敗しました");
+                this.imgMissing[code] = false;
+                this.setStatus("ok", `img/${code}.png を保存しました。サイトへの反映は数分かかります（反映まではプレビューが古いままのことがあります）。`);
+            } catch (error) {
+                this.setStatus("error", "アップロードできませんでした: " + error.message);
+            }
+            this.uploading = false;
         },
         // ---- 書き出し ----
         async copy(text, label) {
