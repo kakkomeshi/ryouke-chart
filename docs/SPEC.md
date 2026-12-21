@@ -7,7 +7,7 @@
 ## 1. 概要
 
 - 『テニスの王子様』リョーマ受けカプの診断ジョークアプリ(非公式二次創作)。
-- 構成: 静的サイト(ビルドなし)。`index.html` + Vue 3(CDN、Options API)+ `app.js` + CSS。GitHub Pages(`main`)で公開。
+- 構成: 静的サイト(ビルドなし)。`index.html` + Vue 3(`vendor/` に同梱、Options API)+ `app.js` + CSS。GitHub Pages(`main`)で公開。
 - データ: Googleスプレッドシート(公開CSV)を実行時に取得。失敗時はリポジトリ内JSONへフォールバック。
 - ファイル規模: `app.js` 約26KB(約600行)、`index.html` 約10KB、`styles.css` 約9KB。**大半の変更は `app.js` の該当メソッドと `index.html` の該当ブロックだけで済む。**
 
@@ -15,6 +15,7 @@
 
 | ファイル | 役割 |
 | --- | --- |
+| `vendor/vue.global.prod.js` | Vue 3.5.47(同梱。CDNは使わない。CSPの `script-src 'self'` 前提) |
 | `index.html` | 全画面のテンプレート(Vue。下記「画面」参照)、OGP、フッター |
 | `app.js` | CSV読込・パース、診断ロジック、画面状態、画像ふち色取得 |
 | `styles.css` | 見た目。冒頭 `:root` に色変数、回答色は後半の2つ目の `:root`(`--yes/--no/--neutral`) |
@@ -25,7 +26,7 @@
 | `img/コード.png` | カプのイラスト(透過PNG・外周に縁取りあり)。無くても動く |
 | `ogp.jpg`(1200×630) / `favicon.png` | SNSカード / タブアイコン |
 | `robots.txt` | 検索エンジン除け(全クローラー拒否)。`index.html`/`admin.html` の `<meta name="robots" content="noindex, nofollow">` と併用 |
-| `TRI.png` | ルート直下の画像(用途は未確認。コードから参照なし) |
+| `docs/sheet-save.gs` | 管理画面の保存用 Apps Script(シート側に設置。変更したら再デプロイが必要) |
 
 ## 3. データ
 
@@ -34,6 +35,8 @@
 2. キャプションCSV(`CAPTION_CSV_URL`)を取得。`code` と `カップリング名` 列があれば `types` に**上書き・追加**(シートに行を足すだけでカプ追加可能)。
 3. 質問CSV(`QUESTION_CSV_URL`)をパース。失敗したら `question.json` を使う。キャプションも同様に `captions.json` へフォールバック。
 4. 結果を `sessionStorage` にキャッシュ(キー `questionData/captionData/typeData` + `_${CACHE_VERSION}`、TTL 5分)。**取得し直したときだけ保存**(期限を延ばさない)。
+   - 取得は `FETCH_TIMEOUT_MS`(8秒)でタイムアウト → フォールバックへ。
+   - シート由来の値は検証する: code は `CODE_PATTERN`、`bgColor` は `COLOR_PATTERN`(不正なら空)。連想配列の参照は `hasOwn`。
 5. 全部失敗したら `loadError=true`(再読み込みボタン。`retryLoad` はキャッシュ削除)。
 
 ### 3.2 質問CSV(`parseQuestionCsv`)
@@ -100,6 +103,14 @@
 - テストは無い。診断の流れ(開始→回答→戻る→結果→一覧→やり直し)を手動で確認する。
 - 公開は `main` 反映で GitHub Pages が更新。あわせて `.github/workflows/deploy.yml` がリトルサーバーへFTPデプロイ(Secrets: `FTP_SERVER` `FTP_USERNAME` `FTP_PASSWORD` `FTP_SERVER_DIR`。docs・README・CLAUDE.md・.github は送らない)。ブランチ運用は `claude/...` ブランチ→PR。
 - サイト全体を検索エンジンに載せない方針(`noindex` meta + `robots.txt`)。解除する場合は両方を外す。
+
+## 8.5 セキュリティ・保全の方針
+
+- `index.html` / `admin.html` に CSP の meta(`'unsafe-eval'` は Vue のブラウザ内テンプレートコンパイルに必要)。外部スクリプトを足す場合は CSP も更新する。
+- 管理画面の合言葉はGAS側(`ADMIN_PASSWORD`)で照合。失敗10回で15分ロック、定数時間比較。localStorage への記憶は既定OFF。
+- GAS の保存: 見出し検証・サイズ上限、2シート分のバックアップ(10世代・非表示)を先に取ってから上書き、読み込み時の指紋(`baseFingerprint`)と一致しなければ拒否、書式を `@` にして数式化を防ぐ。`action:"load"` で最新シートを返す(公開CSVは遅れるため)。
+- GAS を変えたら README の手順で再デプロイ。古いGASでも管理画面は動く(読み込みは公開CSV、競合検知なし)。
+- デプロイは FTPS(`protocol: ftps`)。
 
 ## 9. 既知の制約・注意
 

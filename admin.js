@@ -6,14 +6,16 @@ const SAVE_SETTINGS_KEY = "ryoukeChartAdminSave_v1";
 const DRAFT_KEY = "ryoukeChartAdminDraft_v1";
 const STANDARD_ANSWERS = ["はい", "いいえ", "どちらともいえない"];
 
+const FETCH_TIMEOUT_MS = 10000;
+
 async function fetchJson(url) {
-    const response = await fetch(url, { cache: "no-store" });
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     return response.json();
 }
 
 async function fetchText(url) {
-    const response = await fetch(url, { cache: "no-store" });
+    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     return response.text();
 }
@@ -43,8 +45,9 @@ function parseCsv(text) {
 }
 
 // キャプションシート → { types, captions }（types の並びはシート順）
-function parseCaptionCsv(text) {
-    const [header, ...rows] = parseCsv(text);
+function parseCaptionCsv(text) { return parseCaptionRows(parseCsv(text)); }
+function parseCaptionRows(allRows) {
+    const [header, ...rows] = allRows;
     const idx = name => header.findIndex(h => h.trim().toLowerCase() === name.toLowerCase());
     const col = { name: idx("カップリング名"), code: idx("code"), caption: idx("caption"),
         story: idx("recommendscene"), bgColor: idx("bgColor"), data: idx("data") };
@@ -63,8 +66,9 @@ function parseCaptionCsv(text) {
 }
 
 // 質問シート → questions 配列
-function parseQuestionCsv(text, types) {
-    const [header, ...rows] = parseCsv(text);
+function parseQuestionCsv(text, types) { return parseQuestionRows(parseCsv(text), types); }
+function parseQuestionRows(allRows, types) {
+    const [header, ...rows] = allRows;
     const codeByName = Object.fromEntries(Object.entries(types).map(([c, n]) => [n, c]));
     const columnCodes = header.slice(2).map(n => codeByName[n.trim()] || (types[n.trim()] ? n.trim() : null));
     const questions = [];
@@ -193,7 +197,8 @@ Vue.createApp({
             checkingLogin: true,
             loggingIn: false,
             loginError: "",
-            rememberLogin: true,
+            rememberLogin: false, // 既定はOFF（合言葉をこのブラウザに保存しない）
+            baseFingerprint: "", // 読み込み時点のシートの指紋（保存時の競合検知）
             probs: null,
             probNone: 0,
             probMode: "all",
@@ -230,8 +235,12 @@ Vue.createApp({
         allWarnings() {
             const list = [];
             this.questions.forEach((q, i) => this.questionWarnings(q).forEach(w => list.push(`質問${i + 1}「${q.question.slice(0, 20)}」: ${w}`)));
+            const seen = {};
             this.typeCodes.forEach(code => {
-                if (!this.types[code].trim()) list.push(`${code} のカプ名が空です`);
+                const name = this.types[code].trim();
+                if (!name) list.push(`${code} のカプ名が空です`);
+                else if (seen[name]) list.push(`カプ名「${name}」が ${seen[name]} と ${code} で重複しています（質問シートの列が正しく対応しなくなります）`);
+                else seen[name] = code;
             });
             return list;
         },
@@ -281,10 +290,13 @@ Vue.createApp({
     },
     methods: {
         // 合言葉の確認（Apps Script 側で照合する。URLにはGETで届かないよう POST）
-        async verifyPassword() {
+        async postToScript(payload) {
             const response = await fetch(this.saveUrl.trim(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
-                body: JSON.stringify({ action: "check", password: this.savePassword }) });
-            const result = await response.json();
+                body: JSON.stringify({ password: this.savePassword, ...payload }), signal: AbortSignal.timeout(30000) });
+            return response.json();
+        },
+        async verifyPassword() {
+            const result = await this.postToScript({ action: "check" });
             if (!result.ok) throw new Error(result.error || "ログインできませんでした");
         },
         async login() {
@@ -344,7 +356,8 @@ Vue.createApp({
             }
         },
         setStatus(type, text) { this.status = { type, text }; },
-        applyData({ types, captions, questions }) {
+        applyData({ types, captions, questions, baseFingerprint }) {
+            this.baseFingerprint = baseFingerprint || "";
             this.types = types;
             this.captions = captions;
             this.questions = questions;
@@ -360,14 +373,27 @@ Vue.createApp({
             try {
                 let data;
                 try {
-                    const { types, captions } = parseCaptionCsv(await fetchText(CAPTION_CSV_URL));
-                    const questions = parseQuestionCsv(await fetchText(QUESTION_CSV_URL), types);
+                    // まず Apps Script から今のシートを直接読む（公開CSVは反映が遅れるため）。だめなら公開CSV
+                    let live = null;
+                    try {
+                        const result = await this.postToScript({ action: "load" });
+                        if (result.ok && result.captions && result.questions) live = result;
+                    } catch (error) { console.warn("Apps Script からの読み込みに失敗しました。公開CSVを使います:", error); }
+                    let parsed, questions, baseFingerprint = "";
+                    if (live) {
+                        parsed = parseCaptionRows(live.captions);
+                        questions = parseQuestionRows(live.questions, parsed.types);
+                        baseFingerprint = live.fingerprint;
+                    } else {
+                        parsed = parseCaptionCsv(await fetchText(CAPTION_CSV_URL));
+                        questions = parseQuestionCsv(await fetchText(QUESTION_CSV_URL), parsed.types);
+                    }
                     if (!questions.length) throw new Error("質問シートを読み取れませんでした");
-                    data = { types, captions, questions };
+                    data = { types: parsed.types, captions: parsed.captions, questions, baseFingerprint };
                 } catch (error) {
                     console.warn("スプレッドシートを読み込めなかったので予備のJSONを使います:", error);
                     const [code, cap, q] = await Promise.all([fetchJson("code.json"), fetchJson("captions.json"), fetchJson("question.json")]);
-                    data = { types: code.types, questions: q.questions, captions: {} };
+                    data = { types: code.types, questions: q.questions, captions: {}, baseFingerprint: "" };
                     Object.keys(code.types).forEach(c => { data.captions[c] = { ...emptyCaption(), ...(cap.captions[c] || {}) }; });
                     this.setStatus("error", "スプレッドシートを読み込めなかったため、リポジトリ内の予備データを表示しています。最新でない可能性があります。");
                 }
@@ -389,7 +415,7 @@ Vue.createApp({
         touch() {
             this.dirty = true;
             this.scheduleProb(1200);
-            try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ types: this.types, captions: this.captions, questions: this.questions })); } catch (e) { /* 保存できなくても続ける */ }
+            try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ types: this.types, captions: this.captions, questions: this.questions, baseFingerprint: this.baseFingerprint })); } catch (e) { /* 保存できなくても続ける */ }
         },
         readDraft() {
             try { const raw = localStorage.getItem(DRAFT_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
@@ -404,7 +430,8 @@ Vue.createApp({
         addType() {
             const code = (prompt("新しいカプのコード（英大文字3文字など。他と重ならないもの）") || "").trim().toUpperCase();
             if (!code) return;
-            if (this.types[code]) { alert("そのコードはすでにあります"); return; }
+            if (!/^[A-Z0-9_-]{1,16}$/.test(code)) { alert("コードは英大文字・数字・「_」「-」の16文字以内にしてください"); return; }
+            if (Object.prototype.hasOwnProperty.call(this.types, code)) { alert("そのコードはすでにあります"); return; }
             const name = (prompt("カプ名（例：○リョ）") || "").trim();
             if (!name) return;
             this.types[code] = name;
@@ -478,6 +505,7 @@ Vue.createApp({
         },
         async saveToSheet() {
             if (this.allWarnings.length && !confirm("確認事項の警告があります。このまま保存しますか？")) return;
+            if (!this.baseFingerprint && !confirm("シートの最新状態を確認できていません（予備データ/古い保存スクリプト）。他の人の編集を上書きする可能性があります。それでも保存しますか？")) return;
             if (!confirm("キャプションシートと質問シートの全体を置き換えて保存します。よろしいですか？")) return;
             this.saving = true;
             try {
@@ -485,11 +513,13 @@ Vue.createApp({
                     password: this.savePassword,
                     captions: this.captionRows,
                     questions: this.questionRows,
+                    baseFingerprint: this.baseFingerprint,
                 });
                 // Apps Script は text/plain で送ると事前確認（プリフライト）なしで受け取れる
-                const response = await fetch(this.saveUrl.trim(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body });
+                const response = await fetch(this.saveUrl.trim(), { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body, signal: AbortSignal.timeout(60000) });
                 const result = await response.json();
                 if (!result.ok) throw new Error(result.error || "保存に失敗しました");
+                if (result.fingerprint) this.baseFingerprint = result.fingerprint;
                 this.dirty = false;
                 this.clearDraft();
                 this.setStatus("ok", "シートに保存しました。サイトへの反映は、シートの公開CSVの更新のため数分かかることがあります。");
