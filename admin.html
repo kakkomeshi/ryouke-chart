@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="admin.css?v=20261221d">
+    <link rel="stylesheet" href="admin.css?v=20261221e">
 </head>
 
 <body>
@@ -112,6 +112,7 @@
                             <small v-if="probs">（このカプの出現確率：<b>{{ pctText(selectedCode) }}</b>）</small>
                         </p>
                         <p class="hint">「{{ types[selectedCode] }}」が残る回答を ON にします（ON ＝ その回答を選んでもこのカプは候補に残る）。変更はすぐ質問の設定に反映されます。</p>
+                        <p class="hint"><label class="check inline"><input type="checkbox" v-model="autoInvert" @change="saveAutoInvert"> 「はい」を切り替えたら「いいえ」を自動で反転（「いいえ」→「はい」も同様）</label></p>
                         <p class="hint">ON の回答数：{{ onCount }} / {{ totalOptions }}
                             <label class="check inline"><input type="checkbox" v-model="onlyUnset"> どの回答にも入っていない質問だけ表示</label>
                         </p>
@@ -120,7 +121,7 @@
                             <div class="chips">
                                 <button v-for="(opt, oi) in item.q.options" :key="oi" class="chip"
                                     :class="{ on: opt.includedTypes.includes(selectedCode) }"
-                                    @click="toggle(opt, selectedCode)">
+                                    @click="toggle(opt, selectedCode, item.q)">
                                     {{ opt.answer }}
                                 </button>
                             </div>
@@ -152,14 +153,21 @@
                     <input class="search" v-model="qsearch" placeholder="質問を検索">
                     <ul>
                         <li v-for="item in filteredQuestions" :key="item.index"
-                            :class="{ active: item.index === selectedQ }" @click="selectedQ = item.index">
+                            :class="{ active: item.index === selectedQ, off: item.q.enabled === false }" @click="selectedQ = item.index">
+                            <label class="q-switch" title="この質問をサイトに出す／出さない" @click.stop>
+                                <input type="checkbox" :checked="item.q.enabled !== false" @change="toggleQuestion(item.q)">
+                                <span>{{ item.q.enabled === false ? 'OFF' : 'ON' }}</span>
+                            </label>
                             <b>{{ item.index + 1 }}.</b> {{ item.q.question || '（空の質問）' }}
                         </li>
                     </ul>
+                    <p class="hint">ON：{{ enabledCount }} / {{ questions.length }}問（OFF の質問はサイトに出ません）</p>
                     <button class="btn" @click="addQuestion">＋ 質問を追加</button>
                 </aside>
 
                 <div class="editor" v-if="currentQ">
+                    <label class="check q-enabled"><input type="checkbox" :checked="currentQ.enabled !== false" @change="toggleQuestion(currentQ)">
+                        この質問をサイトに出す（OFF にすると出題されません。設定は残ります）</label>
                     <label>質問文
                         <textarea rows="3" v-model="currentQ.question" @input="touch"></textarea>
                     </label>
@@ -177,11 +185,20 @@
                             <button class="btn small" @click="setAll(opt, false)">全解除</button>
                             <button class="btn small danger" @click="removeOption(oi)">削除</button>
                         </div>
-                        <p class="hint">この回答を選んだときに<b>残すカプ</b>にチェックします。</p>
+                        <div class="button-color">
+                            <span class="hint">ボタンの色</span>
+                            <input type="color" :value="optionColorValue(opt)" @input="setOptionColor(opt, $event.target.value)">
+                            <input class="color-text" v-model="opt.color" @input="touch" :placeholder="defaultButtonColor(opt.answer) + '（標準）'">
+                            <button class="btn small" :disabled="!opt.color" @click="setOptionColor(opt, '')">標準に戻す</button>
+                            <span class="answer-preview" :style="{ background: optionColorValue(opt) }">{{ opt.answer || '回答' }}</span>
+                        </div>
+                        <p class="hint">この回答を選んだときに<b>残すカプ</b>にチェックします。
+                            <label class="check inline"><input type="checkbox" v-model="autoInvert" @change="saveAutoInvert"> 「はい」⇔「いいえ」を自動で反転</label>
+                            <button v-if="opt.answer === 'いいえ'" class="btn small" @click="invertNoFromYes(currentQ)">「はい」の反転にそろえる</button></p>
                         <div class="check-grid">
                             <label v-for="code in typeCodes" :key="code" class="check">
                                 <input type="checkbox" :checked="opt.includedTypes.includes(code)"
-                                    @change="toggle(opt, code)">
+                                    @change="toggle(opt, code, currentQ)">
                                 {{ types[code] }}
                             </label>
                         </div>
@@ -244,8 +261,8 @@
         <p class="logout"><button class="btn small" @click="logout">ログアウト</button></p>
         </template>
     </div>
-    <script src="admin-config.js?v=20261221d"></script>
-    <script src="admin.js?v=20261221d"></script>
+    <script src="admin-config.js?v=20261221e"></script>
+    <script src="admin.js?v=20261221e"></script>
 </body>
 
 </html>
