@@ -97,7 +97,7 @@
 - 新カプ追加: キャプションシートに行 → 質問シートに列と各回答の `1` → `img/コード.png` → (任意)`code.json`。
 - ローカル確認: `python3 -m http.server 8000`(file:// では fetch が動かない)。
 - テストは無い。診断の流れ(開始→回答→戻る→結果→一覧→やり直し)を手動で確認する。
-- 公開は `main` 反映で GitHub Pages が更新。ブランチ運用は `claude/...` ブランチ→PR。
+- 公開は `main` 反映で GitHub Pages が更新。あわせて `.github/workflows/deploy.yml` がリトルサーバーへFTPデプロイ(Secrets: `FTP_SERVER` `FTP_USERNAME` `FTP_PASSWORD` `FTP_SERVER_DIR`。docs・README・CLAUDE.md・.github は送らない)。ブランチ運用は `claude/...` ブランチ→PR。
 
 ## 9. 既知の制約・注意
 

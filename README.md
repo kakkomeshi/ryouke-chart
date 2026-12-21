@@ -130,6 +130,7 @@ python3 -m http.server 8000
 ## 公開・更新時の注意
 
 - GitHub Pages（`main` ブランチ）で公開しています。`main` に反映すると数分でサイトが更新されます
+- 同時に、`main` に push するとGitHub Actions（`.github/workflows/deploy.yml`）がリトルサーバーへ自動でFTPアップロードします。必要なSecrets：`FTP_SERVER` / `FTP_USERNAME` / `FTP_PASSWORD` / `FTP_SERVER_DIR`（`/pub/kkmapps.ltt.jp/ryouke-chart/`、末尾の `/` 必須）。手動実行は Actions タブの「Run workflow」
 - `app.js` や CSS を変えたら、`index.html` 内の `?v=日付` も変えてください（ブラウザに古いファイルが残らないようにするため）
 - データの形式を変えたときは、`app.js` の `CACHE_VERSION` を上げると古いキャッシュが使われなくなります
 
