@@ -24,6 +24,7 @@
 | `captions.json` | フォールバック: `{captions:{code:{caption, recommendStory, data, bgColor}}}` 39件 |
 | `img/コード.png` | カプのイラスト(透過PNG・外周に縁取りあり)。無くても動く |
 | `ogp.jpg`(1200×630) / `favicon.png` | SNSカード / タブアイコン |
+| `robots.txt` | 検索エンジン除け(全クローラー拒否)。`index.html`/`admin.html` の `<meta name="robots" content="noindex, nofollow">` と併用 |
 | `TRI.png` | ルート直下の画像(用途は未確認。コードから参照なし) |
 
 ## 3. データ
@@ -98,6 +99,7 @@
 - ローカル確認: `python3 -m http.server 8000`(file:// では fetch が動かない)。
 - テストは無い。診断の流れ(開始→回答→戻る→結果→一覧→やり直し)を手動で確認する。
 - 公開は `main` 反映で GitHub Pages が更新。あわせて `.github/workflows/deploy.yml` がリトルサーバーへFTPデプロイ(Secrets: `FTP_SERVER` `FTP_USERNAME` `FTP_PASSWORD` `FTP_SERVER_DIR`。docs・README・CLAUDE.md・.github は送らない)。ブランチ運用は `claude/...` ブランチ→PR。
+- サイト全体を検索エンジンに載せない方針(`noindex` meta + `robots.txt`)。解除する場合は両方を外す。
 
 ## 9. 既知の制約・注意
 
